@@ -1,6 +1,6 @@
 # Système de design — Bya Service Mobile
 
-Ce document décrit l’identité visuelle et les composants de l’interface (version 2.13.0). Il sert de référence pour garder une interface cohérente lors des prochaines évolutions.
+Ce document décrit l’identité visuelle et les composants de l’interface (version 2.14.0). Il sert de référence pour garder une interface cohérente lors des prochaines évolutions.
 
 ## 1. Principes
 
@@ -16,7 +16,7 @@ Ce document décrit l’identité visuelle et les composants de l’interface (v
 
 | Fichier | Rôle |
 | --- | --- |
-| `app/ui/styles.css` | Jetons de design et composants communs, organisés en 18 sections numérotées (sommaire en tête de fichier). |
+| `app/ui/styles.css` | Jetons de design et composants communs, organisés en 19 sections numérotées (sommaire en tête de fichier). |
 | `app/ui/home.css` | Tableau de bord : bandeau d’accueil, accès rapides, ventes du jour, graphique, listes. |
 | `app/ui/theme.css` | Thème sombre : redéfinition des jetons uniquement, plus quelques ajustements d’icônes. |
 | `app/ui/app.js` | Gabarits HTML générés (en-têtes de page, accueil, barre mobile). |
@@ -71,11 +71,15 @@ L’icône de l’en-tête de page prend la couleur de sa rubrique : prune (accu
 | Indicateurs | `.stats`, `.stat`, `.stat-icon.{gold,green,violet,negative}` | Légère élévation au survol. |
 | Badges | `.badge.{good,warn,bad,info}` | Pastille de couleur devant le libellé. |
 | Sélecteur de vue | `.view-picker` | Contrôle segmenté (Journée / Tickets, Synthèse / Journal / Analyses…). |
-| Tableaux | `.table-wrap` | En-têtes fixes ; transformés en cartes sous 620 px. |
+| Tableaux | `.table-wrap`, `.table-wrap.compact` | En-têtes fixes, colonnes chiffrées alignées à droite. Sous 620 px, les tableaux longs deviennent des cartes ; les tableaux courts (3 colonnes au plus, sans actions) restent compacts. |
 | Formulaires | `.field`, `.form-grid`, `.form-footer` | Anneau de focus, flèche de liste personnalisée, pied de formulaire fixe dans les dialogues. |
-| Dialogues | `dialog`, `.dialog-head`, `.dialog-body` | Centrés sur ordinateur, en feuille glissée avec poignée sur mobile. |
+| Dialogues | `dialog`, `.dialog-head`, `.dialog-body` | Centrés sur ordinateur, en feuille glissée avec poignée sur mobile. Sur mobile, l’action principale occupe toute la largeur et l’annulation est placée en bas. |
 | Notifications | `.toast`, `.toast.error` | Icône de validation ou d’alerte, apparition animée. |
 | Catalogue | `.catalog-grid`, `.catalog-card` | Étiquette de catégorie, bloc prix/stock, actions. |
+| Jauge de stock | `.stock-gauge.{available,low,empty}` | Pleine à deux fois le seuil d’alerte ; verte, ambre ou rouge selon l’état. |
+| Répartition | `.share`, `.share.{gold,violet}` | Barre et pourcentage d’un montant dans un total (encaissements, dépenses, meilleures ventes). |
+| Pastille clientes | `.avatar.tone-{0…4}` | Initiales sur une couleur stable selon le nom (accueil, contacts, fiche cliente). |
+| Ticket | `.receipt`, `.receipt-lines` | Présentation façon reçu ; sur mobile, « quantité × prix » passe sous le produit. |
 
 ## 7. Navigation
 
@@ -89,7 +93,16 @@ L’icône de l’en-tête de page prend la couleur de sa rubrique : prune (accu
 - Animations courtes (≤ 0,3 s) désactivées si `prefers-reduced-motion: reduce`.
 - Impression : le ticket s’imprime sur fond blanc, sans menu ni boutons.
 
-## 9. Faire évoluer l’interface
+## 9. Hiérarchie des boutons
+
+| Niveau | Style | Exemple |
+| --- | --- | --- |
+| Action principale (une seule par zone) | `.btn.primary` | Imprimer, Valider la vente, Nouvelle vente. |
+| Actions secondaires | `.btn.secondary` | Modifier la vente, Offre WhatsApp. |
+| Actions discrètes | `.btn.subtle` | Fiche, Modifier dans une liste. |
+| Action destructrice (isolée) | `.btn.danger` | Annuler la vente, placée à l’écart des actions positives. |
+
+## 10. Faire évoluer l’interface
 
 1. Utiliser les jetons existants plutôt que des couleurs en dur.
 2. Ajouter les nouveaux styles dans la section correspondante de `styles.css` (ou `home.css` pour l’accueil).

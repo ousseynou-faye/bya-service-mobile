@@ -288,6 +288,13 @@
 .client-summary > div { min-width: 0; border: 1px solid var(--accent-line); border-radius: var(--radius-md); padding: 16px; background: var(--accent-soft); }
 .client-summary strong { display: block; margin: 4px 0 6px; color: var(--accent-ink); font: 760 clamp(17px, 2vw, 22px)/1.2 var(--font-display); letter-spacing: -.02em; overflow-wrap: anywhere; }
 .client-actions { margin: 16px 0 24px; }
+.client-identity {
+  display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--raised);
+}
+.client-identity > div { flex: 1 1 auto; min-width: 0; }
+.client-identity strong { display: block; font-size: 15px; overflow-wrap: anywhere; }
+.client-identity .avatar { width: 44px; height: 44px; font-size: 14px; }
 .client-actions ~ .section-heading { margin-top: 22px; }
 
 /* 7. Adaptation aux écrans ================================================= */
@@ -314,7 +321,7 @@
   .home-actions { margin-top: 16px; }
   .home-actions .btn { flex: 1 1 auto; }
   .home-tools { gap: 8px; padding: 10px; }
-  .home-tool { grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 8px; padding: 12px; }
+  .home-tool { grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: start; gap: 8px; padding: 12px; }
   .home-tool .icon { width: 36px; height: 36px; padding: 9px; }
   .home-tool:hover { transform: none; }
   .home-stats .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -330,8 +337,8 @@
   .expected-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 12px; }
   .expected-row > .icon:last-child { display: none; }
   .expected-row b { overflow-wrap: anywhere; }
-  .client-summary { grid-template-columns: minmax(0, 1fr); }
   .client-summary > div { padding: 13px; }
+  .client-summary strong { font-size: 17px; }
   .home-setup { grid-template-columns: auto minmax(0, 1fr); }
   .home-setup .btn { grid-column: 1 / -1; }
   .home-sales li { grid-template-columns: auto minmax(0, 1fr) auto; }

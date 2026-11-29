@@ -121,17 +121,37 @@ function titlebar(title, description = "", action = "") {
     (description ? '<p>' + esc(description) + '</p>' : '') + '</div>' + action + '</div>';
 }
 
-function table(headers, items, render, emptyMessage, emptyHint = "") {
+// Tableau accessible. Les en-têtes des colonnes chiffrées sont alignés à droite.
+// Les tableaux courts (3 colonnes au plus, sans actions) restent des tableaux sur mobile ;
+// les autres deviennent des cartes. options.compact force le mode tableau, options.className ajoute une classe.
+function table(headers, items, render, emptyMessage, emptyHint = "", options = {}) {
   if (!items.length) return empty(emptyMessage, emptyHint);
-  return '<div class="table-wrap" tabindex="0" role="region" aria-label="Tableau"><table role="table"><thead role="rowgroup"><tr role="row">' +
-    headers.map(label => '<th role="columnheader" scope="col">' + esc(label) + '</th>').join("") +
-    '</tr></thead><tbody role="rowgroup">' + items.map(item => {
-      let column = 0;
-      const cells = render(item).replace(/<td(?=[ >])/g, () =>
-        '<td role="cell" data-label="' + esc(headers[column++]) + '"');
-      return '<tr role="row">' + cells + '</tr>';
-    }).join("") +
+  const rows = items.map(item => {
+    let column = 0;
+    return render(item).replace(/<td(?=[ >])/g, () => '<td role="cell" data-label="' + esc(headers[column++]) + '"');
+  });
+  const numeric = (rows[0].match(/<td[^>]*>/g) || []).map(tag => /class="[^"]*numeric/.test(tag));
+  const compact = options.compact ?? (headers.length <= 3 && !headers.includes("Actions"));
+  return '<div class="table-wrap' + (compact ? " compact" : "") + (options.className ? " " + options.className : "") +
+    '" tabindex="0" role="region" aria-label="Tableau"><table role="table"><thead role="rowgroup"><tr role="row">' +
+    headers.map((label, i) => '<th role="columnheader" scope="col"' + (numeric[i] ? ' class="numeric"' : '') + '>' + esc(label) + '</th>').join("") +
+    '</tr></thead><tbody role="rowgroup">' + rows.map(cells => '<tr role="row">' + cells + '</tr>').join("") +
     '</tbody></table></div>';
+}
+
+// Initiales d’un contact, affichées dans une pastille colorée (couleur stable selon le nom)
+function avatar(name) {
+  const initials = String(name || "?").trim().split(/\s+/).slice(0, 2).map(word => word[0] || "").join("").toLocaleUpperCase("fr");
+  const tone = [...String(name)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 5;
+  return '<span class="avatar tone-' + tone + '" aria-hidden="true">' + esc(initials || "?") + '</span>';
+}
+
+// Barre de répartition (part d’un montant dans un total), sans style en ligne pour respecter la CSP
+function share(value, total, tone = "") {
+  const max = Math.max(1, Number(total) || 0);
+  const percent = Math.round(Math.max(0, value) / max * 100);
+  return '<span class="share ' + tone + '"><progress max="' + max + '" value="' + Math.max(0, Math.min(value, max)) +
+    '" aria-hidden="true"></progress><small>' + percent + ' %</small></span>';
 }
 
 const td = (html, cls = "") => '<td' + (cls ? ' class="' + cls + '"' : '') +
@@ -275,7 +295,7 @@ function dashboardInventory(alerts) {
 function dashboardSales(items) {
   if (!items.length) return dashboardEmpty("receipt", "Aucun ticket récent", "Vos derniers tickets apparaîtront ici.");
   return '<ul class="home-sales">' + items.slice(0, 5).map(sale =>
-    '<li><span class="product-icon">' + icon("receipt") + '</span>' +
+    '<li>' + (sale.contact_name ? avatar(sale.contact_name) : '<span class="product-icon">' + icon("receipt") + '</span>') +
     '<div class="home-sale-info"><strong>' + esc(sale.number + " · " + (sale.contact_name || "Client comptoir")) +
     '</strong><span class="item-sub">' + esc(shortDate.format(new Date(sale.day)) + " · " + sale.method) + '</span></div>' +
     '<div class="home-sale-amount"><strong>' + esc(fcfa(sale.total)) + '</strong>' +
@@ -651,12 +671,19 @@ function inventoryRows() {
   return (totals ? '<p class="inventory-subtotal">Sélection · ' + number.format(items.length) + ' réf. · ' +
     number.format(totals.units) + ' unité(s) · ' + stockCost(totals.cost) + ' au coût d’achat</p>' : '') +
     table(["Produit", "Stock restant", "Seuil", "Valeur au coût", "État", "Actions"], items, p =>
-      td(productName(p)) + td('<strong class="inventory-qty">' + number.format(p.stock) + '</strong>', "numeric") +
+      td(productName(p)) + td('<strong class="inventory-qty">' + number.format(p.stock) + '</strong>' + stockGauge(p), "numeric") +
       td(number.format(p.threshold), "numeric") + td(stockCost(BigInt(p.average) * BigInt(p.stock)), "numeric") +
       td(productStatus(p)) + td('<div class="actions">' + button("Compter", "count-stock", {id: p.id, small: true}) +
         button("Fiche", "product-history", {id: p.id, small: true, style: "subtle"}) + '</div>'),
       filtered ? "Aucun produit ne correspond à cette sélection." : "Aucun produit actif.",
       filtered ? "Modifiez la recherche ou choisissez « Tous les états »." : "Ajoutez une référence dans Produits pour commencer.");
+}
+
+// Jauge du stock : pleine à deux fois le seuil d’alerte, colorée selon l’état
+function stockGauge(p) {
+  const max = Math.max(1, p.threshold * 2);
+  return '<progress class="stock-gauge ' + stockLevel(p) + '" max="' + max + '" value="' + Math.min(p.stock, max) +
+    '" aria-label="Niveau de stock"></progress>';
 }
 
 function renderStock(movements, report) {
@@ -708,12 +735,20 @@ function contactRows() {
   const items = state.data.contacts.filter(c => c.kind === kind &&
     (kind !== "client" || !state.withBalance || state.data.balances[c.id] > 0) &&
     (!query || normalize(c.name).includes(query) || (digits && (c.phone || "").replace(/\D/g, "").includes(digits))));
-  return table(["Nom", "Téléphone", "Note", ...(kind === "client" ? ["Reste à payer"] : []), "Actions"], items, item => td("<strong>" + esc(item.name) + "</strong>", "wrap-cell") +
-      td(esc(item.phone || "—")) + td(esc(item.note || "—"), "wrap-cell") +
-      (kind === "client" ? td(esc(fcfa(state.data.balances[item.id] || 0)), "numeric") : "") +
+  return table(["Nom", "Téléphone", "Note", ...(kind === "client" ? ["Reste à payer"] : []), "Actions"], items, item =>
+      td('<span class="contact-name">' + avatar(item.name) + "<strong>" + esc(item.name) + "</strong></span>", "wrap-cell") +
+      td(esc(phoneDisplay(item.phone))) + td(esc(item.note || "—"), "wrap-cell") +
+      (kind === "client" ? td(state.data.balances[item.id] > 0 ? '<strong class="due-amount">' + esc(fcfa(state.data.balances[item.id])) + '</strong>' :
+        '<span class="muted">' + esc(fcfa(0)) + '</span>', "numeric") : "") +
       td((kind === "client" ? button("Voir la fiche", "client-account", {id: item.id, small: true}) : "") +
         button("Modifier", "edit-contact", {id: item.id, small: true, style: "subtle"})),
       kind === "client" ? "Aucune cliente trouvée." : "Aucun fournisseur trouvé.");
+}
+
+// Numéro sénégalais à 9 chiffres affiché par groupes (77 123 45 67) ; les autres formats restent tels quels
+function phoneDisplay(phone) {
+  const raw = String(phone || "").trim();
+  return /^\d{9}$/.test(raw) ? raw.replace(/^(\d{2})(\d{3})(\d{2})(\d{2})$/, "$1 $2 $3 $4") : raw || "—";
 }
 
 function renderExpenses(report) {
@@ -752,6 +787,8 @@ function renderReports(report) {
   const period = currentPeriod("reports");
   const {kind, status} = state.finance;
   const income = Object.entries(report.channels).filter(([, amount]) => amount !== 0);
+  const incomeTotal = income.reduce((sum, [, amount]) => sum + Math.max(0, amount), 0);
+  const topUnits = report.top.reduce((sum, item) => sum + item.quantity, 0);
   const matchingPresets = Object.keys(financePresets).filter(preset => {
     const range = financeRange(preset);
     return range.start === period.start && range.end === period.end;
@@ -779,7 +816,8 @@ function renderReports(report) {
     '<div class="finance-total"><dt>Résultat estimé</dt><dd>' + esc(fcfa(report.result)) + '</dd></div></dl></section>' +
     '<section class="panel table-panel">' + titlebar("Encaissements par moyen") +
     table(["Moyen de paiement", "Montant"], income, ([method, amount]) =>
-      td(esc(method)) + td(esc(fcfa(amount)), "numeric"), "Aucun encaissement sur cette période.") + '</section></div>' +
+      td('<strong>' + esc(method) + '</strong>' + share(amount, incomeTotal), "wrap-cell") + td(esc(fcfa(amount)), "numeric"),
+      "Aucun encaissement sur cette période.") + '</section></div>' +
     '<section class="panel table-panel" data-panel="journal">' + titlebar("Journal financier", "Le CSV reprend la période et les filtres du journal.") +
     '<div class="toolbar finance-journal-tools">' + field("Type d’opération", pick("finance-kind", [["", "Tous les types"],
       ...Object.entries(journalTypes)], kind, 'id="finance-kind"')) + field("Statut", pick("finance-status",
@@ -788,10 +826,11 @@ function renderReports(report) {
     '<div id="finance-journal" aria-live="polite">' + financeJournal(report) + '</div></section>' +
     '<div class="split finance-breakdown" data-panel="analysis"><section class="panel table-panel">' + titlebar("Dépenses par catégorie") +
     table(["Catégorie", "Montant"], report.expense_categories, ([category, amount]) =>
-      td(esc(category), "wrap-cell") + td(esc(fcfa(amount)), "numeric"), "Aucune dépense validée sur cette période.") + '</section>' +
+      td('<strong>' + esc(category) + '</strong>' + share(amount, report.expenses_total, "gold"), "wrap-cell") + td(esc(fcfa(amount)), "numeric"),
+      "Aucune dépense validée sur cette période.") + '</section>' +
     '<section class="panel table-panel">' + titlebar("Produits les plus vendus", "Classés par unités vendues") +
     table(["Produit", "Unités", "Ventes avant remise"], report.top, item =>
-      td(esc(item.name), "wrap-cell") + td(number.format(item.quantity), "numeric") +
+      td('<strong>' + esc(item.name) + '</strong>' + share(item.quantity, topUnits, "violet"), "wrap-cell") + td(number.format(item.quantity), "numeric") +
       td(esc(fcfa(item.gross)), "numeric"), "Aucune vente sur la période.") + '</section></div>';
 }
 
@@ -1382,14 +1421,15 @@ function receipt(item) {
   const subtitle = [settings.address, settings.phone].filter(Boolean).join(" · ");
   const itemTable = table(adjust ? ["Produit", "Variation"] : ["Produit", "Qté", "Prix unitaire", "Montant"],
     item.lines, line =>
-      td('<strong>' + esc(line.name) + '</strong><span class="item-sub">' + esc(line.sku) + '</span>', "wrap-cell") +
+      td('<strong>' + esc(line.name) + '</strong><span class="item-sub">' + esc(line.sku) +
+        (adjust ? '' : '<span class="line-detail"> · ' + number.format(line.quantity) + ' × ' + esc(fcfa(line.unit)) + '</span>') + '</span>', "wrap-cell") +
       td(number.format(line.quantity), "numeric") +
       (adjust ? "" : td(esc(fcfa(line.unit)), "numeric") + td(esc(fcfa(line.unit * line.quantity)), "numeric")),
-    "Aucun produit.");
+    "Aucun produit.", "", {compact: true, className: "receipt-lines"});
   const cancellation = item.canceled_at ?
     '<p class="form-error">' + esc("Annulée le " + pretty(item.canceled_at.slice(0, 10)) + " · " + item.cancel_reason) + '</p>' : "";
   showDialog(title + " " + item.number,
-    '<div class="receipt-title"><h3>' + esc(settings.shop) + '</h3>' +
+    '<div class="receipt"><div class="receipt-title"><span class="receipt-mark">' + icon(sale ? "receipt" : "box") + '</span><h3>' + esc(settings.shop) + '</h3>' +
     (subtitle ? '<p>' + esc(subtitle) + '</p>' : "") +
     '<p class="muted">' + esc(title + " " + item.number) + '</p></div>' +
     '<div class="receipt-meta"><span>' + esc(pretty(item.day)) + '</span>' +
@@ -1403,8 +1443,9 @@ function receipt(item) {
     (item.credit ? creditDetails(item) : "") +
     (item.edits?.length ? '<p class="substat">Dernière modification le ' + esc(pretty(item.edits.at(-1).day)) +
       ' · Total avant correction : ' + esc(fcfa(item.edits.at(-1).before.total)) + '</p>' : "") +
+    (sale ? '<p class="receipt-thanks">Merci pour votre achat et à bientôt !</p>' : '') + '</div>' +
     '<div class="actions dialog-actions no-print">' +
-    (sale && !item.canceled_at ? button("Modifier la vente", "edit-sale", {id:item.id, style:"primary"}) : "") +
+    (sale && !item.canceled_at ? button("Modifier la vente", "edit-sale", {id:item.id}) : "") +
     (sale && item.contact_id && !item.canceled_at ? button("Offre WhatsApp", "whatsapp-offer", {id: item.contact_id}) : "") +
     (item.credit && remaining(item) ? button("Enregistrer un règlement", "settle-sale", {id: item.id}) : "") +
     (sale && !item.canceled_at ? button("Annuler la vente", "cancel-sale", {id: item.id, style: "danger"}) : '') +
@@ -1470,9 +1511,12 @@ async function clientAccount(id) {
   const {credits, purchases, offers, due, total} = await api("/api/client-summary?id=" + id);
   const status = due < state.data.today ? "En retard" : due === state.data.today ? "Aujourd’hui" : "";
   const open = credits.filter(s => s.balance > 0);
-  showDialog(client.name, '<div class="client-summary"><div><small>Reste à payer</small><strong>' +
+  showDialog(client.name, '<div class="client-identity">' + avatar(client.name) + '<div><strong>' + esc(client.name) +
+    '</strong><span class="item-sub">' + esc([phoneDisplay(client.phone), client.note].filter(v => v && v !== "—").join(" · ") || "Cliente") +
+    '</span></div>' + (client.offers === true ? badge("Offres acceptées", "good") : "") + '</div>' +
+    '<div class="client-summary"><div><small>Reste à payer</small><strong>' +
     esc(fcfa(total)) + '</strong></div><div><small>Prochaine échéance</small><strong>' +
-    (due ? esc(pretty(due)) : "Aucune date prévue") + '</strong>' + (status ? badge(status, "warn") : "") + '</div></div>' +
+    (due ? esc(pretty(due)) : '<span class="no-date">Aucune date prévue</span>') + '</strong>' + (status ? badge(status, "warn") : "") + '</div></div>' +
     '<div class="actions client-actions">' + (open.length ? button("Enregistrer un règlement",
       open.length === 1 ? "settle-sale" : "choose-ticket", {id:open.length === 1 ? open[0].id : id, style:"primary"}) : "") +
     button("Préparer une offre", "whatsapp-offer", {id, icon:"cart"}) + '</div>' +
