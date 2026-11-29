@@ -251,13 +251,21 @@ footer { padding: 22px var(--gutter); color: var(--muted); font-size: 11px; text
 .page-heading {
   display: flex;
   flex-wrap: wrap;
-  padding: 4px 0 clamp(16px, 2vw, 26px);
-  border-bottom: 1px solid var(--field-border);
+  padding: clamp(15px, 2.4vw, 30px);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--page-accent, var(--accent));
+  border-radius: var(--radius);
+  background: linear-gradient(105deg, var(--page-wash, var(--accent-soft)), var(--surface) 75%);
   justify-content: space-between;
   align-items: flex-end;
   gap: 16px;
   margin-bottom: 23px;
 }
+main[data-page="cash"], main[data-page="reports"] { --page-wash: var(--good-soft); --page-accent: var(--good-ink); }
+main[data-page="stock"], main[data-page="replenish"] { --page-wash: var(--warn-soft); --page-accent: var(--warn-ink); }
+.page-heading .section-symbol { background: var(--surface); color: var(--page-accent, var(--accent-ink)); }
+.page-heading .actions { align-self: center; }
+.receipt-meta { flex-wrap: wrap; }
 .page-heading h1 {
   font-size: clamp(30px, 3.2vw, 42px);
   font-weight: 740;
