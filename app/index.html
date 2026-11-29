@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#291f35">
+  <meta name="theme-color" content="#1f1527">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
@@ -19,14 +19,22 @@
   <a class="skip" href="#main">Aller au contenu</a>
   <div class="shell">
     <aside class="sidebar" id="sidebar">
-      <a href="#dashboard" class="brand">
-        <img src="./assets/favicon.svg" alt="" width="44" height="44">
-        <span><strong id="brand-name">Bya Service</strong><small>Gestion boutique</small></span>
-      </a>
+      <div class="sidebar-head">
+        <a href="#dashboard" class="brand">
+          <img src="./assets/favicon.svg" alt="" width="42" height="42">
+          <span><strong id="brand-name">Bya Service</strong><small>Gestion boutique</small></span>
+        </a>
+        <button class="icon-button sidebar-close" id="close-menu" type="button" aria-label="Fermer le menu">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg>
+        </button>
+      </div>
+      <button class="btn primary sidebar-cta" type="button" data-action="new-sale">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nouvelle vente
+      </button>
       <nav id="navigation" aria-label="Navigation principale"></nav>
       <div class="sidebar-bottom">
         <div id="settings-link"></div>
-        <div class="local"><span class="local-dot"></span><span id="local-mode">Poste local</span></div>
+        <div class="local"><span class="local-dot"></span><span><strong>Mode hors connexion</strong><span id="local-mode">Poste local</span></span></div>
       </div>
     </aside>
     <button class="nav-shade" id="nav-shade" type="button" aria-label="Fermer le menu" hidden></button>

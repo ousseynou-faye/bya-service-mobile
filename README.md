@@ -24,8 +24,12 @@ Application de gestion de boutique installable depuis le navigateur. Chaque appa
 | `app/ui/` | Interface de caisse, catalogue, stock, contacts et finances |
 | `app/src/` | Règles métier, stockage local et exports |
 | `app/assets/` | Icônes et illustration de l’accueil |
-| `docs/` | Publication et vérifications |
+| `docs/` | Publication, vérifications et [système de design](docs/DESIGN.md) |
 | `tests/` | Vérifications locales automatisées |
+
+## Interface
+
+L’interface suit un système de design documenté dans [docs/DESIGN.md](docs/DESIGN.md) : couleurs, typographie, composants, navigation mobile et thème sombre. Sur téléphone, la barre du bas donne accès au bouton central **Vendre** et les fenêtres de saisie s’ouvrent depuis le bas de l’écran.
 
 ## Développement
 
