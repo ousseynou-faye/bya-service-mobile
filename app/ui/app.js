@@ -282,7 +282,7 @@ function dashboardSales(items) {
 
 function dashboardShell() {
   return '<section class="home-cover" aria-labelledby="home-title"><div class="home-hero"><div class="home-hero-copy">' +
-    '<p class="home-domain">' + esc(pretty(state.data.today)) + '</p><h1 id="home-title">Tableau de bord</h1>' +
+    '<p class="home-domain">' + icon("calendar") + esc(pretty(state.data.today)) + '</p><h1 id="home-title">Ma boutique</h1>' +
     '<div class="home-tools" role="group" aria-label="Opérations de boutique">' +
     button("Nouvelle vente", "new-sale", {style: "primary", icon: "cart"}) +
     button("Nouvel achat", "new-purchase", {icon: "box"}) + button("Dépense", "new-expense", {icon: "wallet"}) +
@@ -298,12 +298,12 @@ function dashboardActivity(report) {
     ["sale", "settlement", "refund"].includes(row.kind)).reduce((sum, row) => sum + row.flow, 0);
   const alerts = stockAlerts();
   const outOfStock = alerts.filter(p => p.stock === 0).length;
-  return '<section class="home-stats">' + titlebar("Ventes du jour") + '<div class="stats">' +
+  return '<div class="home-overview"><section class="panel home-stats">' + titlebar("Ventes du jour") + '<div class="stats">' +
     stat("Vendu aujourd’hui", fcfa(dayRevenue), number.format(daySales.length) + (daySales.length === 1 ? " ticket validé" : " tickets validés"), "cart") +
     stat("Encaissé aujourd’hui", fcfa(receipts), "Acomptes et règlements, remboursements déduits", "wallet", "violet") +
     '</div>' + expectedRow() +
     '<p class="day-margin">Marge brute du jour <strong>' + esc(fcfa((dayRevenue * 100 - dayCost) / 100)) + '</strong></p></section>' +
-    stockOverview(true) + dashboardFlag() + '<div class="home-grid"><section class="panel sales-panel">' +
+    stockOverview(true) + '</div>' + dashboardFlag() + '<div class="home-grid"><section class="panel sales-panel">' +
     titlebar("Évolution des ventes", "Chiffre d’affaires en FCFA · 7 derniers jours", link("Finances", "#reports")) +
     '<p class="chart-total"><strong>' + esc(fcfa(report.revenue)) + '</strong><span> sur la période</span></p>' +
     dashboardChart(report) + '</section>' +
@@ -395,12 +395,15 @@ function drawerPanel(view) {
     stat("Espèces attendues", unknown.length ? "À vérifier" : fcfa(closed?.expected ?? expected), "Dans le tiroir", "wallet", "green") +
     (closed ? stat("Espèces comptées", fcfa(closed.counted), "À la clôture", "receipt") +
       stat("Écart de caisse", fcfa(closed.gap), closed.reason || "Comptage conforme", "stack") : "") + '</div>' : "";
-  return '<section class="panel drawer-day" data-panel="day">' + titlebar("Journée de caisse", pretty(day) + " · " +
-    (closed ? "Clôturée" : session ? "Ouverte" : "À ouvrir")) +
+  return '<section class="panel drawer-day" data-panel="day">' + titlebar("Journée de caisse", pretty(day),
+    badge(closed ? "Clôturée" : session ? "Ouverte" : "À ouvrir", closed ? "" : session ? "good" : "warn")) +
+    (session ? amounts : '<div class="drawer-start"><div class="section-symbol">' + icon("wallet") +
+      '</div><div><h3>Fonds de caisse</h3><p>Indiquez les espèces présentes dans le tiroir au début de cette journée.</p></div>' +
+      actions + '</div>') +
     '<div class="toolbar">' + field("Consulter une date", input("drawer-day", day, 'type="date" id="drawer-day" max="' + state.data.today + '"')) +
     (history.length ? field("Historique des clôtures", pick("drawer-history", [["", "Choisir une clôture"],
       ...history.map(d => [d, pretty(d)])], closed ? day : "", 'id="drawer-history"')) : "") +
-    '<div class="actions">' + actions + '</div></div>' + amounts +
+    (session && actions ? '<div class="actions">' + actions + '</div>' : '') + '</div>' +
     (unknown.length ? '<p class="form-note">' + unknown.length + ' opération(s) sans moyen de paiement. ' +
       button("Préciser le paiement", "drawer-classify", {small:true}) + '</p>' : "") +
     (session ? '<details><summary>Récapitulatif par moyen de paiement</summary>' +
@@ -800,10 +803,10 @@ function renderSettings() {
     '<section class="panel">' + titlebar("Sauvegarde et restauration") +
     '<p class="form-note">Téléchargez une copie complète de la boutique. Conservez-la sur un autre support.</p>' +
     '<div class="actions">' + link("Télécharger la sauvegarde", "/api/backup", "secondary", "download") +
-    button("Restaurer une copie", "restore") + link("Copie avant restauration", "/api/before-restore", "subtle", "download") +
-    button("Protéger le stockage", "protect-storage", {style: "subtle"}) + '</div><hr class="divider"><p class="inline-help">' +
-    'La restauration remplace les données de cet appareil et garde une copie de sécurité locale.' +
-    '</p></section></div>';
+    button("Protéger le stockage", "protect-storage", {style: "subtle"}) + '</div><hr class="divider">' +
+    titlebar("Restaurer une copie", "La restauration remplace les données de cet appareil et conserve une copie de sécurité locale.") +
+    '<div class="actions">' + button("Restaurer une copie", "restore") +
+    link("Copie avant restauration", "/api/before-restore", "subtle", "download") + '</div></section></div>';
 }
 
 async function refresh() {
@@ -1218,13 +1221,13 @@ function orderForm(kind, initialLines = []) {
   const possible = sale ? list.filter(p => p.stock > 0) : list;
   const [title, label, message] = orderLabels[kind];
   const form = dialogForm({title, label, message, wide: true,
-    fields: (sale ? '<fieldset class="sale-section"><legend>Articles du panier</legend>' : '') +
+    fields: (sale ? '<fieldset class="sale-section"><legend>' + icon("cart") + 'Articles du panier</legend>' : '') +
       '<div class="field full"><div id="order-lines"></div>' +
       (!adjust ? '<div class="actions">' + button("Ajouter une ligne", "add-line", {icon: "plus", small: true}) + '</div>' :
         '<span class="inline-help">Saisissez une quantité positive pour une entrée, négative pour une sortie.</span>') +
       '</div>' +
       (sale ? field("Remise (FCFA)", input("discount", 0, 'type="number" min="0" step="1" required')) +
-        '</fieldset><fieldset class="sale-section"><legend>Paiement</legend>' : "") +
+        '</fieldset><fieldset class="sale-section"><legend>' + icon("wallet") + 'Paiement</legend>' : "") +
       field("Date", input("day", state.data.today, 'type="date" required max="' + state.data.today + '"')) +
       (sale ? field("Conditions de paiement", pick("payment_mode", [["full", "Paiement intégral"], ["partial", "Paiement partiel / à crédit"]], "full")) +
         field("Montant reçu aujourd’hui (FCFA)", input("deposit", 0, 'type="number" min="0" step="1" inputmode="numeric"')) +
