@@ -24,12 +24,13 @@ const icons = {
   print: '<path d="M7 8V3h10v5m-10 9H3V9h18v8h-4m-10-3h10v7H7v-7Z"/>'
 };
 
+// Rubriques : [titre, icône, groupe affiché au-dessus du titre de page]
 const sections = {
-  dashboard: ["Vue d’ensemble", "grid"], cash: ["Caisse", "cart"],
-  products: ["Produits", "box"], stock: ["Achats et stock", "stack"],
-  replenish: ["À réapprovisionner", "alert"],
-  contacts: ["Contacts", "people"], expenses: ["Dépenses", "wallet"],
-  reports: ["Finances", "wallet"], settings: ["Paramètres", "gear"]
+  dashboard: ["Vue d’ensemble", "grid", "Boutique"], cash: ["Caisse", "cart", "Boutique"],
+  products: ["Produits", "box", "Catalogue"], stock: ["Achats et stock", "stack", "Catalogue"],
+  replenish: ["À réapprovisionner", "alert", "Catalogue"],
+  contacts: ["Contacts", "people", "Relation client"], expenses: ["Dépenses", "wallet", "Gestion"],
+  reports: ["Finances", "trend", "Gestion"], settings: ["Paramètres", "gear", "Configuration"]
 };
 
 const state = {
@@ -110,7 +111,8 @@ function empty(title, description = "") {
 
 function heading(title, description, action = "") {
   return '<div class="page-heading"><div class="page-intro"><span class="section-symbol">' +
-    icon(sections[state.page][1]) + '</span><div><h1>' + esc(title) + '</h1><p>' +
+    icon(sections[state.page][1]) + '</span><div><span class="page-eyebrow">' + esc(sections[state.page][2]) +
+    '</span><h1>' + esc(title) + '</h1><p>' +
     esc(description) + '</p></div></div>' + (action ? '<div class="actions">' + action + '</div>' : '') + '</div>';
 }
 
@@ -192,12 +194,12 @@ function navigation() {
       .map(key => navLink(key, key === "replenish" ? count : 0)).join("") + '</div>' +
     '<div class="nav-group"><p>Gestion</p>' + navLink("reports") + navLink("contacts") + '</div>';
   document.getElementById("settings-link").innerHTML = navLink("settings");
-  document.getElementById("mobile-pages").innerHTML = [["dashboard", "Accueil"], ["cash", "Caisse"],
-    ["products", "Produits"], ["contacts", "Clientes"]].map(([page, label]) => {
-    const current = page === state.page || (page === "reports" && state.page === "expenses");
-    return '<a href="#' + page + '"' + (current ? ' aria-current="page"' : '') + '>' +
-      icon(sections[page][1]) + '<span>' + label + '</span></a>';
-  }).join("");
+  const mobileLink = ([page, label]) => '<a href="#' + page + '"' + (page === state.page ? ' aria-current="page"' : '') + '>' +
+    icon(sections[page][1]) + '<span>' + label + '</span></a>';
+  // Barre du bas : deux accès, le bouton central « Vendre », deux accès (le bouton Menu suit dans index.html)
+  document.getElementById("mobile-pages").innerHTML = [["dashboard", "Accueil"], ["cash", "Caisse"]].map(mobileLink).join("") +
+    '<button type="button" class="fab" data-action="new-sale">' + icon("plus") + '<span>Vendre</span></button>' +
+    [["products", "Produits"], ["contacts", "Clientes"]].map(mobileLink).join("");
   document.getElementById("brand-name").textContent = state.data.settings.shop;
   document.getElementById("top-shop").textContent = state.data.settings.shop;
   document.getElementById("today").innerHTML = icon("calendar") + esc(pretty(state.data.today));
@@ -281,14 +283,25 @@ function dashboardSales(items) {
     button("Voir le ticket", "detail", {id: sale.id, small: true, style: "subtle"}) + '</li>').join("") + '</ul>';
 }
 
+function homeTool(label, hint, action, symbol) {
+  return '<button type="button" class="home-tool" data-action="' + action + '">' + icon(symbol) +
+    '<span><strong>' + esc(label) + '</strong><small>' + esc(hint) + '</small></span></button>';
+}
+
 function dashboardShell() {
+  const greeting = new Date().getHours() < 18 ? "Bonjour" : "Bonsoir";
   return '<section class="home-cover" aria-labelledby="home-title"><div class="home-hero"><div class="home-hero-copy">' +
-    '<p class="home-domain">' + icon("calendar") + esc(pretty(state.data.today)) + '</p><h1 id="home-title">' + esc(state.data.settings.shop) + '</h1>' +
-    button("Nouvelle vente", "new-sale", {style: "primary", icon: "cart"}) +
+    '<p class="home-domain">' + icon("calendar") + esc(pretty(state.data.today)) + '</p>' +
+    '<span class="home-greeting">' + greeting + ' et bienvenue</span><h1 id="home-title">' + esc(state.data.settings.shop) + '</h1>' +
+    '<p class="home-lead">Suivez vos ventes, votre stock et votre caisse en temps réel, même sans connexion.</p>' +
+    '<div class="home-actions">' + button("Nouvelle vente", "new-sale", {style: "primary", icon: "cart"}) +
+    link("Journée de caisse", "#cash", "secondary", "arrow") + '</div>' +
     '</div><div class="home-visual" aria-hidden="true"></div></div>' +
     '<div class="home-tools" role="group" aria-label="Accès rapides">' +
-    button("Tickets de vente", "home-tickets", {icon:"receipt"}) + button("Nouvel achat", "new-purchase", {icon: "box"}) +
-    button("Dépense", "new-expense", {icon: "wallet"}) + '</div></section>' +
+    homeTool("Tickets de vente", "Historique des 7 derniers jours", "home-tickets", "receipt") +
+    homeTool("Nouvel achat", "Réception de marchandises", "new-purchase", "box") +
+    homeTool("Dépense", "Transport, emballage, loyer…", "new-expense", "wallet") +
+    homeTool("Nouveau produit", "Ajouter au catalogue", "new-product", "plus") + '</div></section>' +
     '<div id="home-live" aria-busy="true"><div class="initial home-loading" role="status">Chargement de l’activité…</div></div>';
 }
 
@@ -1576,6 +1589,7 @@ for (const control of menuControls) {
 }
 
 document.getElementById("nav-shade").addEventListener("click", () => setMenu(false, true));
+document.getElementById("close-menu").addEventListener("click", () => setMenu(false, true));
 document.getElementById("mobile-pages").addEventListener("click", event => {
   if (event.target.closest('a[href="#contacts"]') && state.contactKind !== "client") {
     state.contactKind = "client";
@@ -1584,6 +1598,7 @@ document.getElementById("mobile-pages").addEventListener("click", event => {
   }
 });
 document.getElementById("sidebar").addEventListener("click", event => {
+  if (event.target.closest("[data-action]")) setMenu(false);
   if (event.target.closest("a")?.hash === location.hash && !document.getElementById("nav-shade").hidden) {
     setMenu(false, true);
   }

@@ -1,34 +1,77 @@
+/* ==========================================================================
+   Bya Service — Thème sombre
+   Activé par theme.js via <html data-theme="dark"> (choix manuel ou système).
+   Seuls les jetons changent : les composants s’adaptent automatiquement.
+   ========================================================================== */
 @media screen {
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --canvas: #17131e;
-    --surface: #221c2b;
-    --raised: #2c2435;
-    --ink: #f7eef8;
-    --muted: #cabed1;
-    --border: #42354b;
-    --field-border: #685773;
-    --accent: #a15c8a;
-    --accent-hover: #8e4a78;
-    --accent-ink: #f0bcdf;
-    --accent-soft: #432d49;
-    --violet-ink: #d7c8ff;
-    --violet-soft: #392f56;
-    --good-ink: #a8dfc8;
-    --good-soft: #253f36;
-    --warn-ink: #f0ce95;
-    --warn-soft: #463624;
-    --bad-ink: #f4aec1;
-    --bad-soft: #4a2b3a;
-    --focus: #e5a8d1;
-    --sidebar: #211829;
-    --sidebar-end: #191321;
-    --sidebar-active: #49314e;
-    --shadow: 0 7px 21px #110d1760;
-    --backdrop: #100b16b3;
-    --chart-fill: #ad87bb;
-    --chart-today: #efb7d5;
-    --chart-empty: #66506d;
+
+    /* Surfaces et texte */
+    --canvas: #120d17;
+    --surface: #1b1521;
+    --raised: #221a29;
+    --sunken: #161019;
+    --ink: #f6eef8;
+    --ink-soft: #ddd0e2;
+    --muted: #ad9fb5;
+    --border: #2f2537;
+    --border-strong: #3f3249;
+    --field-border: #4a3c55;
+
+    /* Marque */
+    --accent: #c4669a;
+    --accent-hover: #d27aab;
+    --accent-2: #e08bb5;
+    --accent-ink: #f1b3d3;
+    --accent-soft: #33213a;
+    --accent-line: #4c3052;
+    --gradient-brand: linear-gradient(135deg, #a54680 0%, #cf6c9f 100%);
+
+    /* Couleurs sémantiques */
+    --violet-ink: #c9bcff;
+    --violet-soft: #2a2546;
+    --good-ink: #8fe0bd;
+    --good-soft: #17332b;
+    --warn-ink: #f2cd8a;
+    --warn-soft: #3a2c18;
+    --bad-ink: #f6a3ba;
+    --bad-soft: #3f1f2c;
+    --focus: #e7a6c8;
+
+    /* Menu latéral */
+    --sidebar: #1a1220;
+    --sidebar-end: #0f0a13;
+    --sidebar-active: #ffffff12;
+
+    /* Ombres plus marquées sur fond sombre */
+    --shadow-xs: 0 1px 2px #00000040;
+    --shadow: 0 1px 2px #00000050, 0 6px 18px #00000030;
+    --shadow-md: 0 4px 10px #00000050, 0 16px 34px #00000040;
+    --shadow-lg: 0 28px 70px #000000a0, 0 0 0 1px #ffffff0a;
+    --ring: 0 0 0 3px #e7a6c833;
+    --backdrop: #07040acc;
+
+    /* Accueil */
+    --cover-paper: #2a1c29;
+    --cover-ink: #fff3ec;
+    --cover-muted: #e0c6d3;
+    --chart-fill: #6d4565;
+    --chart-today: #e48cba;
+    --chart-empty: #2d2433;
   }
-  
+
+  :root[data-theme="dark"] .empty::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f1b3d3' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 9v9M3 8l9 5 9-5'/%3E%3C/svg%3E");
+  }
+  :root[data-theme="dark"] .field select, :root[data-theme="dark"] .entry select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ad9fb5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+  :root[data-theme="dark"] .ticket-preview { background: linear-gradient(135deg, var(--accent-soft), var(--sunken)); }
+  :root[data-theme="dark"] .btn.primary { box-shadow: 0 6px 18px #c4669a33, inset 0 1px 0 #ffffff26; }
+  :root[data-theme="dark"] .toast:not(.error) { background: #2a1f31; box-shadow: 0 16px 40px #000000a0, 0 0 0 1px #ffffff14; }
+  :root[data-theme="dark"] .mobile-nav .fab .icon { box-shadow: 0 10px 22px #00000080, 0 0 0 4px var(--canvas); }
+  :root[data-theme="dark"] .home-stats .stats > .stat:first-child {
+    background: radial-gradient(120% 120% at 100% 0%, #cf6c9f40, transparent 55%), linear-gradient(145deg, #45203d, #24121f);
+  }
 }
