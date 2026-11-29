@@ -20,6 +20,7 @@
    16. Adaptation aux écrans (responsive)
    17. Impression
    18. Animations et préférences de mouvement
+   19. Finitions 2.14 : jauges, répartitions, avatars, ticket, fiches compactes
    Le thème sombre est défini dans theme.css, l’accueil dans home.css.
    ========================================================================== */
 
@@ -369,7 +370,8 @@ footer {
   background: var(--gradient-brand);
   box-shadow: 0 1px 2px #5a1d4440, 0 6px 16px #8a346830, inset 0 1px 0 #ffffff2e;
 }
-.btn.primary:hover { box-shadow: 0 1px 2px #5a1d4450, 0 10px 24px #8a346845, inset 0 1px 0 #ffffff2e; filter: brightness(1.05); }
+.btn.primary:disabled { background: var(--sunken); color: var(--muted); box-shadow: none; border-color: var(--border); opacity: 1; filter: none; }
+.btn.primary:hover:not(:disabled) { box-shadow: 0 1px 2px #5a1d4450, 0 10px 24px #8a346845, inset 0 1px 0 #ffffff2e; filter: brightness(1.05); }
 .btn.secondary { color: var(--ink); border-color: var(--border-strong); background: var(--surface); box-shadow: var(--shadow-xs); }
 .btn.secondary:hover { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
 .btn.subtle { min-height: 34px; padding: 6px 10px; background: transparent; color: var(--accent-ink); }
@@ -569,6 +571,7 @@ th {
   background: var(--raised); color: var(--muted);
   font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
 }
+th.numeric { text-align: right; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr { transition: background-color .12s var(--ease); }
 tbody tr:is(:hover, :focus-within) { background: var(--raised); }
@@ -907,6 +910,7 @@ dialog[open]::backdrop { animation: fade-in .2s ease; }
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .offer-preview .form-footer { position: static; margin: 0; padding: 0; border: 0; background: none; }
 .dialog-actions { margin-top: 18px; justify-content: flex-end; }
+.dialog-actions .btn.danger { order: -1; margin-inline-end: auto; }
 .dialog-body > section { margin-top: 18px; }
 
 /* 14. Notifications ======================================================= */
@@ -1130,11 +1134,11 @@ dialog[open]::backdrop { animation: fade-in .2s ease; }
     border-radius: 4px; background: var(--border-strong);
   }
 
-  /* Tableaux convertis en cartes */
-  .table-wrap { border: 0; overflow: visible; background: transparent; }
-  .table-wrap :is(table, tbody) { display: block; min-width: 0; }
-  .table-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .table-wrap tbody tr {
+  /* Tableaux convertis en cartes (sauf tableaux compacts) */
+  .table-wrap:not(.compact) { border: 0; overflow: visible; background: transparent; }
+  .table-wrap:not(.compact) :is(table, tbody) { display: block; min-width: 0; }
+  .table-wrap:not(.compact) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table-wrap:not(.compact) tbody tr {
     display: grid;
     gap: 2px;
     min-width: 0;
@@ -1145,12 +1149,12 @@ dialog[open]::backdrop { animation: fade-in .2s ease; }
     background: var(--surface);
     box-shadow: var(--shadow-xs);
   }
-  .table-wrap tbody tr:last-child { margin-bottom: 0; }
-  .table-wrap tbody tr td:first-child { border-bottom: 1px solid var(--border) !important; padding-block: 8px 10px !important; font-weight: 700; }
-  .table-wrap tbody tr td[data-label="Actions"] { display: block; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--border); }
-  .table-wrap td[data-label="Actions"]::before { display: none; }
-  .table-wrap td[data-label="Actions"] .cell-value, .table-wrap td[data-label="Actions"] .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-  .table-wrap tbody :is(td, td.wrap-cell) {
+  .table-wrap:not(.compact) tbody tr:last-child { margin-bottom: 0; }
+  .table-wrap:not(.compact) tbody tr td:first-child { border-bottom: 1px solid var(--border) !important; padding-block: 8px 10px !important; font-weight: 700; }
+  .table-wrap:not(.compact) tbody tr td[data-label="Actions"] { display: block; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .table-wrap:not(.compact) td[data-label="Actions"]::before { display: none; }
+  .table-wrap:not(.compact) td[data-label="Actions"] .cell-value, .table-wrap:not(.compact) td[data-label="Actions"] .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .table-wrap:not(.compact) tbody :is(td, td.wrap-cell) {
     display: grid;
     grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
     align-items: center;
@@ -1162,11 +1166,11 @@ dialog[open]::backdrop { animation: fade-in .2s ease; }
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .table-wrap td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 620; }
-  .table-wrap td:has(.cell-value:empty) { display: none; }
-  .table-wrap .cell-value { min-width: 0; }
-  .table-wrap .cell-value .btn { white-space: normal; }
-  .table-wrap .stock-check { width: 24px; height: 24px; }
+  .table-wrap:not(.compact) td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 620; }
+  .table-wrap:not(.compact) td:has(.cell-value:empty) { display: none; }
+  .table-wrap:not(.compact) .cell-value { min-width: 0; }
+  .table-wrap:not(.compact) .cell-value .btn { white-space: normal; }
+  .table-wrap:not(.compact) .stock-check { width: 24px; height: 24px; }
   .row-product { align-items: flex-start; }
   .row-product .product-icon { display: none; }
   #product-results td[data-label="Produit"] { display: block; }
@@ -1251,4 +1255,122 @@ main > :nth-child(n+4), #home-live > :nth-child(n+4) { animation-delay: .12s; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* 19. Finitions 2.14 ====================================================== */
+
+/* 19.1 Jauge de niveau de stock (inventaire) */
+.stock-gauge {
+  display: block; width: 72px; height: 6px; margin: 6px 0 0 auto;
+  border: 0; border-radius: 99px; overflow: hidden; background: var(--sunken);
+  -webkit-appearance: none; appearance: none;
+}
+.stock-gauge::-webkit-progress-bar { background: var(--sunken); border-radius: 99px; }
+.stock-gauge::-webkit-progress-value { border-radius: 99px; background: var(--good-ink); }
+.stock-gauge::-moz-progress-bar { border-radius: 99px; background: var(--good-ink); }
+.stock-gauge.low::-webkit-progress-value { background: #d99a2b; }
+.stock-gauge.low::-moz-progress-bar { background: #d99a2b; }
+.stock-gauge.empty::-webkit-progress-value { background: var(--bad-ink); }
+.stock-gauge.empty::-moz-progress-bar { background: var(--bad-ink); }
+
+/* 19.2 Barres de répartition (finances) */
+.share { display: flex; align-items: center; gap: 10px; margin-top: 7px; }
+.share progress {
+  flex: 1 1 auto; min-width: 60px; height: 7px; border: 0; border-radius: 99px; overflow: hidden;
+  background: var(--sunken); -webkit-appearance: none; appearance: none;
+}
+.share progress::-webkit-progress-bar { background: var(--sunken); border-radius: 99px; }
+.share progress::-webkit-progress-value { border-radius: 99px; background: var(--gradient-brand); }
+.share progress::-moz-progress-bar { border-radius: 99px; background: var(--accent); }
+.share.gold progress::-webkit-progress-value { background: linear-gradient(90deg, #c4801a, #e7b04c); }
+.share.gold progress::-moz-progress-bar { background: #d99a2b; }
+.share.violet progress::-webkit-progress-value { background: linear-gradient(90deg, #5640a8, #8b78e0); }
+.share.violet progress::-moz-progress-bar { background: #6e5bc8; }
+.share small { flex: none; min-width: 36px; color: var(--muted); font-size: 11.5px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+td:has(> .cell-value > .share), td:has(.share) { min-width: 200px; }
+
+/* 19.3 Pastilles aux initiales */
+.avatar {
+  display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%;
+  font-size: 12.5px; font-weight: 750; letter-spacing: .02em;
+  color: var(--accent-ink); background: var(--accent-soft); box-shadow: inset 0 0 0 1px #ffffff40;
+}
+.avatar.tone-1 { color: var(--violet-ink); background: var(--violet-soft); }
+.avatar.tone-2 { color: var(--good-ink); background: var(--good-soft); }
+.avatar.tone-3 { color: var(--warn-ink); background: var(--warn-soft); }
+.avatar.tone-4 { color: #fff; background: var(--gradient-brand); }
+.contact-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.contact-name .avatar { width: 32px; height: 32px; font-size: 11.5px; }
+
+/* 19.4 Ticket façon reçu */
+.receipt {
+  position: relative; margin: 2px 0 6px; padding: 22px clamp(14px, 3vw, 26px) 20px;
+  overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.receipt::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 4px; border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--gradient-brand);
+}
+.receipt-mark {
+  display: inline-grid; place-items: center; width: 44px; height: 44px; margin-bottom: 10px; border-radius: 14px;
+  color: #fff; background: var(--gradient-brand); box-shadow: 0 8px 18px -6px #8a3468aa;
+}
+.receipt-mark .icon { width: 22px; height: 22px; }
+.receipt .receipt-meta { justify-content: center; }
+.receipt .table-wrap { border-style: dashed; }
+.receipt .order-total { margin-top: 12px; }
+.receipt-thanks { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border-strong); text-align: center; color: var(--muted); font-size: 12.5px; font-style: italic; }
+.line-detail { display: none; }
+
+/* 19.5 Fenêtres : fiches plus compactes et sections aérées */
+.dialog-body > .section-heading, .dialog-body > section > .section-heading { margin-top: 24px; margin-bottom: 12px; }
+.dialog-body > .section-heading h2, .dialog-body > section > .section-heading h2 { font-size: 15px; }
+.dialog-body .empty { padding: 18px 12px; border: 1px dashed var(--border); border-radius: var(--radius-md); background: var(--raised); }
+.dialog-body .empty::before { width: 40px; height: 40px; margin-bottom: 4px; border-radius: 12px; background-size: 19px; }
+.dialog-body .empty strong { font-size: 13.5px; font-weight: 640; }
+.dialog-body .stats { gap: 10px; }
+.dialog-body .stat { padding: 14px; box-shadow: none; }
+.dialog-body .stat:hover { transform: none; }
+.dialog-body .stat-top { min-height: 0; margin-bottom: 8px; }
+.dialog-body .stat-icon { width: 30px; height: 30px; border-radius: 9px; }
+.no-date { color: var(--muted); font-size: 15px; font-weight: 620; letter-spacing: 0; }
+
+/* 19.6 Tableaux compacts sur mobile */
+@media (max-width: 620px) {
+  .table-wrap.compact { border-radius: var(--radius-md); }
+  .table-wrap.compact :is(th, td) { padding: 10px 12px; white-space: normal; }
+  .table-wrap.compact td.numeric { white-space: nowrap; }
+  .table-wrap.compact th { font-size: 10.5px; }
+  /* Ticket : quantité × prix sous le produit, colonnes séparées masquées */
+  .receipt-lines :is(th, td):nth-child(2), .receipt-lines :is(th, td):nth-child(3) { display: none; }
+  .receipt-lines:has(th:nth-child(3)) .line-detail { display: inline; }
+  .receipt-lines:not(:has(th:nth-child(3))) :is(th, td):nth-child(2) { display: table-cell; }
+  td:has(.share) { min-width: 0; }
+  .stock-gauge { margin-inline: 0; width: 100%; max-width: 140px; }
+
+  /* Indicateurs : icône au-dessus du libellé pour éviter les libellés écrasés */
+  .stat-top { flex-direction: column-reverse; align-items: flex-start; gap: 8px; }
+  .home-stats .stat-top { flex-direction: row; align-items: center; }
+  /* Fiche produit : indicateurs en lignes compactes (libellé à gauche, valeur à droite) */
+  .dialog-body .product-profile-stats { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .dialog-body .product-profile-stats .stat {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 12px 14px;
+  }
+  .dialog-body .product-profile-stats .stat-top { flex-direction: row-reverse; align-items: center; margin: 0; gap: 10px; }
+  .dialog-body .product-profile-stats .stat strong { grid-column: 2; grid-row: 1; font-size: 18px; text-align: end; }
+  .dialog-body .product-profile-stats .stat small { grid-column: 1 / -1; margin-top: 4px; padding-left: 40px; font-size: 11.5px; }
+
+  /* Boutons des fenêtres : action principale en pleine largeur, annulation en bas */
+  .dialog-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dialog-actions .btn { width: 100%; white-space: normal; }
+  .dialog-actions .btn.primary { grid-column: 1 / -1; order: -2; }
+  .dialog-actions .btn.danger { grid-column: 1 / -1; order: 10; margin: 0; }
+  .dialog-actions .btn:only-child { grid-column: 1 / -1; }
+  .receipt { padding-inline: 14px; }
+}
+.due-amount { color: var(--warn-ink); }
+@media print {
+  .receipt { border: 0; box-shadow: none; padding: 0; }
+  .receipt::before, .receipt-mark { display: none; }
 }
