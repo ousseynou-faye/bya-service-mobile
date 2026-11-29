@@ -495,15 +495,20 @@ function productRows() {
     (state.productStatus === "all" || Boolean(p.active) === (state.productStatus === "active")) &&
     (!state.category || p.category === state.category) &&
     searchText(p.name + " " + p.sku).includes(query));
-  return table(["Produit", "Prix de vente", "Stock", "Catégorie", "Coût moyen", "Statut", "Actions"], items, p =>
-    td(productName(p)) + td(esc(fcfa(p.price)), "numeric") + td(number.format(p.stock), "numeric") + td(esc(p.category)) +
-    td(esc(p.average === 0 && p.stock === 0 ? "—" : fcfa(p.average / 100)), "numeric") +
-    td(productStatus(p)) +
-    td('<div class="actions">' + button("Fiche", "product-history", {id: p.id, small: true, style: "subtle"}) +
-      button("Modifier", "edit-product", {id: p.id, small: true, style: "subtle"}) +
-      button(p.active ? "Archiver" : "Réactiver", "toggle-product", {id: p.id, small: true, style: "subtle"}) + '</div>'),
-    state.data.products.length ? "Aucun produit ne correspond." : "Votre catalogue est vide.",
-    state.data.products.length ? "Modifiez la recherche ou les filtres." : "Ajoutez votre premier savon ou produit cosmétique.");
+  if (!items.length) return state.data.products.length
+    ? empty("Aucun produit ne correspond.", "Modifiez la recherche ou les filtres.")
+    : empty("Votre catalogue est vide.", "Ajoutez votre premier savon ou produit cosmétique.");
+  return '<ul class="catalog-grid">' + items.map(p => '<li class="catalog-card">' +
+    '<div class="catalog-identity">' + productVisual(p) + '<div><span class="catalog-category">' + esc(p.category) +
+    '</span><h2>' + esc(p.name) + '</h2><span class="item-sub">' + esc(p.sku) + '</span></div></div>' +
+    '<div class="catalog-figures"><div><span>Prix de vente</span><strong>' + esc(fcfa(p.price)) +
+    '</strong></div><div><span>Stock</span><strong>' + number.format(p.stock) + '</strong></div></div>' +
+    '<div class="catalog-meta">' + productStatus(p) + '<span>Coût moyen · ' +
+    esc(p.average === 0 && p.stock === 0 ? "—" : fcfa(p.average / 100)) + '</span></div>' +
+    '<div class="catalog-actions">' + button("Fiche", "product-history", {id: p.id, small: true, icon: "box"}) +
+    button("Modifier", "edit-product", {id: p.id, small: true, style: "subtle"}) +
+    button(p.active ? "Archiver" : "Réactiver", "toggle-product", {id: p.id, small: true, style: "subtle"}) +
+    '</div></li>').join("") + '</ul>';
 }
 
 function renderProducts() {
@@ -795,18 +800,22 @@ function setFinancePeriod(preset) {
 
 function renderSettings() {
   const values = state.data.settings;
-  return heading("Paramètres", "Personnalisez vos tickets et protégez les données de la boutique.") +
-    '<div class="split"><section class="panel">' + titlebar("Identité de la boutique", "Ces coordonnées figurent sur les nouveaux tickets.") +
-    '<form class="form-grid" id="settings-form">' + field("Nom de la boutique", input("shop", values.shop, 'required maxlength="100"'), true) +
+  return heading("Paramètres", "Gérez les coordonnées de votre boutique et vos copies de sauvegarde.") +
+    '<section class="panel settings-identity">' + titlebar("Identité de la boutique", "Ces informations figurent sur vos prochains tickets.") +
+    '<div class="identity-layout"><form class="form-grid" id="settings-form">' + field("Nom de la boutique", input("shop", values.shop, 'required maxlength="100"'), true) +
     field("Téléphone", input("phone", values.phone, 'type="tel" maxlength="50"'), true) +
     field("Adresse", input("address", values.address, 'maxlength="200"'), true) +
     '<div class="form-error" role="alert" hidden></div><div class="form-footer">' +
-    '<button type="submit" class="btn primary">Enregistrer</button></div></form></section>' +
-    '<section class="panel">' + titlebar("Sauvegarde et restauration") +
-    '<p class="form-note">Téléchargez une copie complète de la boutique. Conservez-la sur un autre support.</p>' +
-    '<div class="actions">' + link("Télécharger la sauvegarde", "/api/backup", "secondary", "download") +
-    button("Protéger le stockage", "protect-storage", {style: "subtle"}) + '</div><hr class="divider">' +
-    titlebar("Restaurer une copie", "La restauration remplace les données de cet appareil et conserve une copie de sécurité locale.") +
+    '<button type="submit" class="btn primary">Enregistrer</button></div></form>' +
+    '<figure class="ticket-preview"><figcaption>' + icon("receipt") + 'Aperçu de l’en-tête du ticket</figcaption>' +
+    '<div class="ticket-paper"><strong id="preview-shop">' + esc(values.shop) + '</strong><span id="preview-details">' +
+    esc([values.address, values.phone].filter(Boolean).join(" · ")) + '</span><span class="ticket-paper-label">Ticket de vente</span></div></figure></div></section>' +
+    '<div class="settings-files"><section class="panel settings-file-card"><span class="settings-icon">' + icon("download") + '</span>' +
+    titlebar("Sauvegarder la boutique", "Téléchargez une copie complète à conserver sur un autre appareil ou support.") +
+    '<div class="actions">' + link("Télécharger la sauvegarde", "/api/backup", "primary", "download") +
+    button("Protéger le stockage", "protect-storage", {style: "subtle"}) + '</div></section>' +
+    '<section class="panel settings-file-card"><span class="settings-icon restore-icon">' + icon("clock") + '</span>' +
+    titlebar("Restaurer une copie", "La restauration remplace les données de cet appareil. Une copie de sécurité locale est conservée.") +
     '<div class="actions">' + button("Restaurer une copie", "restore") +
     link("Copie avant restauration", "/api/before-restore", "subtle", "download") + '</div></section></div>';
 }
@@ -1587,6 +1596,11 @@ document.addEventListener("keydown", event => {
 });
 
 main.addEventListener("input", event => {
+  const form = event.target.form;
+  if (form?.id === "settings-form") {
+    document.getElementById("preview-shop").textContent = form.elements.shop.value.trim();
+    document.getElementById("preview-details").textContent = [form.elements.address.value.trim(), form.elements.phone.value.trim()].filter(Boolean).join(" · ");
+  }
   if (event.target.id === "contact-search") {
     state.contactQuery = event.target.value;
     document.getElementById("contact-results").innerHTML = contactRows();

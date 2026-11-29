@@ -232,6 +232,22 @@
   .home-grid .section-heading .btn, .home-recent .section-heading .btn { white-space: normal; }
 }
 
+@media screen {
+  .home-tools { padding: 8px; gap: 7px; }
+  .home-tools .btn.secondary {
+    min-height: 46px; border: 1px solid var(--border); border-radius: 11px;
+    background: var(--raised); color: var(--ink);
+  }
+  .home-tools .btn.secondary .icon { color: var(--accent-ink); }
+  .home-stats .stats > .stat:nth-child(2) { background: var(--good-soft); border-color: var(--good-soft); }
+  .home-stats .stats > .stat:nth-child(2) :is(.stat-top, strong, small) { color: var(--good-ink); }
+  .home-stats .stats > .stat:nth-child(2) .stat-icon { background: var(--surface); color: var(--good-ink); }
+  .home-stats .day-margin { padding-top: 11px; border-top: 1px solid var(--border); }
+  @media (max-width: 440px) {
+    .home-tools { gap: 5px; padding: 6px; }
+    .home-tools .btn.secondary { padding: 7px 3px; }
+  }
+}
 @media print { .nav-shade { display: none !important; } }
 
 
