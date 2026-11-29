@@ -1,4 +1,4 @@
-import {activateProduct, addExpense, addOperation, cancelExpense, cancelSale, detail,
+import {activateProduct, addExpense, addOperation, amendSale, cancelExpense, cancelSale, detail,
   remaining, settleSale, saveContact, saveProduct, saveSettings, today} from "./model.js";
 import {bootstrap, clientSummary, movements, productHistory, replenishment, report} from "./reports.js";
 import {backupData, backupFile} from "./backup.js";
@@ -41,6 +41,7 @@ function write(state, pathname, data) {
     case "settings": return saveSettings(state, data);
     case "expenses": return action === "cancel" ? cancelExpense(state, id) : addExpense(state, data);
     case "operations":
+      if (action === "edit") return amendSale(state, data, id);
       if (action === "settle") return settleSale(state, data, id);
       if (action === "cancel") return cancelSale(state, data, id);
       if (["sale", "purchase", "adjust"].includes(key)) return addOperation(state, key, data);

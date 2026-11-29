@@ -1,4 +1,4 @@
-export const VERSION = "2.10.0";
+export const VERSION = "2.11.0";
 export const PAYMENTS = ["Espèces", "Wave", "Orange Money", "Carte", "Virement"];
 export const CATEGORIES = ["Savons", "Soins du visage", "Soins du corps", "Soins des pieds", "Accessoires", "Packs", "Autres"];
 export const MAX_PRICE = 10_000_000;
@@ -159,6 +159,59 @@ export function settleSale(state, data, id) {
   writableDay(state, day);
   const amount = integer(data.amount, "Montant du règlement", 1, remaining(sale));
   sale.credit.payments.push({day, amount, method: payment(data.method), request_key, signature});
+  return detail(state, id);
+}
+
+export function amendSale(state, data, id) {
+  const sale = find(state.operations, id, "Vente introuvable.");
+  const edits = sale.edits || [];
+  const {request_key, signature, previous} = attempt(edits, "edit", data);
+  if (previous) return detail(state, id);
+  if (sale.kind !== "sale" || sale.canceled_at) throw new Error("Seule une vente validée peut être modifiée.");
+  const payments = sale.credit?.payments || [];
+  if (edits.length !== data.revision || payments.length !== data.paymentCount)
+    throw new Error("Le ticket a changé. Rouvrez-le pour voir les dernières opérations.");
+  writableDay(state, sale.day);
+  const old = new Map(sale.lines.map(l => [l.product_id, l]));
+  const requested = new Map(data.lines.map(l => [l.product_id, l]));
+  // Valider la vente complète avec les règles de caisse, en restituant virtuellement son ancien panier.
+  const products = state.products.map(p => {
+    const original = old.get(p.id), line = requested.get(p.id);
+    return {...p, stock:p.stock + (original?.quantity || 0), active:p.active || Boolean(original),
+      price:line ? integer(line.unit, "Prix unitaire") : p.price};
+  });
+  const draft = addOperation({...state, products, operations:[], movements:[]}, "sale", data);
+  if (payments.length) {
+    if (!draft.credit || payments.some(p => p.day < draft.day) || draft.contact_id !== sale.contact_id)
+      throw new Error("Conservez la cliente et le paiement partiel. La date doit précéder ou égaler celle du premier règlement.");
+    draft.credit.payments = payments;
+    if (remaining(draft) < 0) throw new Error("Le total corrigé est inférieur aux sommes déjà reçues.");
+  }
+  const corrected = new Map(draft.lines.map(l => [l.product_id, l]));
+  const changes = [];
+  for (const productId of new Set([...old.keys(), ...corrected.keys()])) {
+    const before = old.get(productId), after = corrected.get(productId);
+    const p = find(state.products, productId, "Produit introuvable.");
+    const delta = (before?.quantity || 0) - (after?.quantity || 0);
+    if (p.stock + delta > MAX_STOCK) throw new Error("La correction dépasserait le stock maximal.");
+    if (before && after) {
+      after.cost = delta < 0 ? costAverage(before.quantity, before.cost, -delta, p.average) : before.cost;
+      after.name = before.name;
+      after.sku = before.sku;
+    }
+    if (delta) changes.push({p, delta, average:delta > 0 ? costAverage(p.stock, p.average, delta, before.cost) : p.average});
+  }
+  const day = today();
+  const before = {day:sale.day, total:sale.total, items:sale.lines.map(({product_id, quantity}) => ({product_id, quantity}))};
+  for (const {p, delta, average} of changes) {
+    move(state, p, sale, delta, average, "correction", day);
+    state.movements.at(-1).revision = edits.length + 1;
+    if (p.stock > 0) p.active = 1;
+  }
+  for (const key of ["lines","total","discount","day","method","note","contact_id","contact_name"]) sale[key] = draft[key];
+  if (draft.credit) sale.credit = draft.credit;
+  else delete sale.credit;
+  sale.edits = [...edits, {request_key, signature, day, before}];
   return detail(state, id);
 }
 

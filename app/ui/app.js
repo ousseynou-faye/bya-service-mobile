@@ -50,7 +50,7 @@ const longDate = new Intl.DateTimeFormat("fr-SN", {day: "numeric", month: "long"
 const shortDate = new Intl.DateTimeFormat("fr-SN", {day: "2-digit", month: "short", timeZone: "UTC"});
 const weekday = new Intl.DateTimeFormat("fr-SN", {weekday: "short", timeZone: "UTC"});
 const compactNumber = new Intl.NumberFormat("fr-SN", {notation: "compact", maximumFractionDigits: 1});
-const channels = {sale: "Vente", purchase: "Achat", adjust: "Ajustement", return: "Retour"};
+const channels = {sale: "Vente", purchase: "Achat", adjust: "Ajustement", return: "Retour", correction: "Correction de vente"};
 const journalTypes = {sale: "Vente", purchase: "Achat", expense: "Dépense", withdrawal: "Retrait", settlement: "Règlement", refund: "Remboursement"};
 const financePresets = {today: "Aujourd’hui", month: "Ce mois", previous: "Mois précédent"};
 let toastTimer;
@@ -238,7 +238,8 @@ function recentSales(items) {
     td(esc(sale.contact_name || "Client comptoir"), "wrap-cell") + td(esc(sale.method)) +
     td("<strong>" + esc(fcfa(sale.total)) + "</strong>", "numeric") +
     td(sale.canceled_at ? badge("Annulée", "bad") : sale.balance ? badge("À payer · " + fcfa(sale.balance), "warn") : badge("Soldé", "good")) +
-    td(button("Voir le ticket", "detail", {id: sale.id, small: true, style: "subtle"})),
+    td(button("Voir le ticket", "detail", {id: sale.id, small: true, style: "subtle"}) +
+      (sale.canceled_at ? "" : button("Modifier", "edit-sale", {id:sale.id, small:true}))),
     "Aucune vente sur cette période.");
 }
 
@@ -276,17 +277,18 @@ function dashboardSales(items) {
     '<div class="home-sale-info"><strong>' + esc(sale.number + " · " + (sale.contact_name || "Client comptoir")) +
     '</strong><span class="item-sub">' + esc(shortDate.format(new Date(sale.day)) + " · " + sale.method) + '</span></div>' +
     '<div class="home-sale-amount"><strong>' + esc(fcfa(sale.total)) + '</strong>' +
-    (sale.canceled_at ? badge("Annulée", "bad") : "") + '</div>' +
+    (sale.canceled_at ? badge("Annulée", "bad") : sale.balance ? badge("À payer · " + fcfa(sale.balance), "warn") : badge("Soldé", "good")) + '</div>' +
     button("Voir le ticket", "detail", {id: sale.id, small: true, style: "subtle"}) + '</li>').join("") + '</ul>';
 }
 
 function dashboardShell() {
   return '<section class="home-cover" aria-labelledby="home-title"><div class="home-hero"><div class="home-hero-copy">' +
-    '<p class="home-domain">' + icon("calendar") + esc(pretty(state.data.today)) + '</p><h1 id="home-title">Ma boutique</h1>' +
-    '<div class="home-tools" role="group" aria-label="Opérations de boutique">' +
+    '<p class="home-domain">' + icon("calendar") + esc(pretty(state.data.today)) + '</p><h1 id="home-title">' + esc(state.data.settings.shop) + '</h1>' +
     button("Nouvelle vente", "new-sale", {style: "primary", icon: "cart"}) +
-    button("Nouvel achat", "new-purchase", {icon: "box"}) + button("Dépense", "new-expense", {icon: "wallet"}) +
-    '</div></div><div class="home-visual" aria-hidden="true"></div></div></section>' +
+    '</div><div class="home-visual" aria-hidden="true"></div></div>' +
+    '<div class="home-tools" role="group" aria-label="Accès rapides">' +
+    button("Tickets de vente", "home-tickets", {icon:"receipt"}) + button("Nouvel achat", "new-purchase", {icon: "box"}) +
+    button("Dépense", "new-expense", {icon: "wallet"}) + '</div></section>' +
     '<div id="home-live" aria-busy="true"><div class="initial home-loading" role="status">Chargement de l’activité…</div></div>';
 }
 
@@ -1202,8 +1204,11 @@ const orderLabels = {
   adjust: ["Ajuster le stock", "Valider l’ajustement", "Stock ajusté."]
 };
 
-function orderForm(kind, initialLines = []) {
-  const list = activeProducts();
+function orderForm(kind, initialLines = [], ticket = null) {
+  const original = new Map((ticket?.lines || []).map(l => [l.product_id, l]));
+  const list = ticket ? state.data.products.filter(p => p.active || original.has(p.id)).map(p => ({
+    ...p, stock:p.stock + (original.get(p.id)?.quantity || 0), price:original.get(p.id)?.unit ?? p.price
+  })) : activeProducts();
   const sale = kind === "sale";
   const adjust = kind === "adjust";
   if (!list.length || (sale && !list.some(p => p.stock))) {
@@ -1219,25 +1224,28 @@ function orderForm(kind, initialLines = []) {
   const contactType = sale ? "client" : "supplier";
   const people = state.data.contacts.filter(p => p.kind === contactType);
   const possible = sale ? list.filter(p => p.stock > 0) : list;
-  const [title, label, message] = orderLabels[kind];
+  const paidLater = (ticket?.credit?.payments || []).reduce((sum, p) => sum + p.amount, 0);
+  const [title, label, message] = ticket ? ["Modifier la vente " + ticket.number, "Enregistrer les modifications", "Vente modifiée."] : orderLabels[kind];
   const form = dialogForm({title, label, message, wide: true,
     fields: (sale ? '<fieldset class="sale-section"><legend>' + icon("cart") + 'Articles du panier</legend>' : '') +
       '<div class="field full"><div id="order-lines"></div>' +
       (!adjust ? '<div class="actions">' + button("Ajouter une ligne", "add-line", {icon: "plus", small: true}) + '</div>' :
         '<span class="inline-help">Saisissez une quantité positive pour une entrée, négative pour une sortie.</span>') +
       '</div>' +
-      (sale ? field("Remise (FCFA)", input("discount", 0, 'type="number" min="0" step="1" required')) +
+      (sale ? field("Remise (FCFA)", input("discount", ticket?.discount ?? 0, 'type="number" min="0" step="1" required')) +
         '</fieldset><fieldset class="sale-section"><legend>' + icon("wallet") + 'Paiement</legend>' : "") +
-      field("Date", input("day", state.data.today, 'type="date" required max="' + state.data.today + '"')) +
-      (sale ? field("Conditions de paiement", pick("payment_mode", [["full", "Paiement intégral"], ["partial", "Paiement partiel / à crédit"]], "full")) +
-        field("Montant reçu aujourd’hui (FCFA)", input("deposit", 0, 'type="number" min="0" step="1" inputmode="numeric"')) +
-        field("Échéance (facultative)", input("due", "", 'type="date"')) +
-        field("Paiement reçu par", pick("method", state.data.payments.map(p => [p, p]), state.data.payments[0])) : "") +
+      field("Date", input("day", ticket?.day || state.data.today, 'type="date" required max="' + state.data.today + '"')) +
+      (sale ? field("Conditions de paiement", pick("payment_mode", paidLater ? [["partial", "Paiement partiel / à crédit"]] :
+        [["full", "Paiement intégral"], ["partial", "Paiement partiel / à crédit"]], ticket?.credit ? "partial" : "full")) +
+        field(ticket ? "Acompte initial (FCFA)" : "Montant reçu aujourd’hui (FCFA)", input("deposit", ticket?.credit?.deposit ?? 0, 'type="number" min="0" step="1" inputmode="numeric"')) +
+        field("Échéance (facultative)", input("due", ticket?.credit?.due || "", 'type="date"')) +
+        field("Paiement reçu par", pick("method", state.data.payments.map(p => [p, p]), ticket?.method || state.data.payments[0])) : "") +
       (kind === "purchase" ? paymentField("Achat payé depuis") : "") +
       (!adjust ? field(sale ? "Client" : "Fournisseur", pick("contact_id", [["", sale ? "Client comptoir" : "Sans fournisseur"],
-        ...people.map(p => [p.id, p.name])], "")) : "") +
+        ...people.map(p => [p.id, p.name])].filter(([id]) => !paidLater || id === ticket.contact_id), ticket?.contact_id ?? "")) : "") +
       field(adjust ? "Motif de l’ajustement" : "Note", '<textarea name="note" maxlength="300" ' +
-        (adjust ? 'required placeholder="Ex. inventaire physique, casse"' : '') + '></textarea>', true) +
+        (adjust ? 'required placeholder="Ex. inventaire physique, casse"' : '') + '>' + esc(ticket?.note) + '</textarea>', true) +
+      (paidLater ? '<p class="field full inline-help">Règlements déjà enregistrés et inclus dans le montant reçu : ' + esc(fcfa(paidLater)) + '</p>' : "") +
       (sale ? '<dl class="sale-summary" aria-live="polite"><div><dt>Total</dt><dd id="order-total"></dd></div>' +
         '<div><dt>Reçu</dt><dd id="sale-received"></dd></div><div><dt>Reste à payer</dt><dd id="sale-balance"></dd></div></dl></fieldset>' :
         !adjust ? '<div class="field full order-total"><span>Total de l’achat</span><strong id="order-total" aria-live="polite">' +
@@ -1248,11 +1256,13 @@ function orderForm(kind, initialLines = []) {
         const product_id = Number(entry.querySelector("select").value);
         const quantity = Number(entry.querySelector('[name="quantity"]').value);
         const line = {product_id, quantity};
-        if (sale) line.unit = possible.find(p => p.id === product_id).price;
+        if (ticket) line.unit = Number(entry.querySelector('[name="unit"]').value);
+        else if (sale) line.unit = possible.find(p => p.id === product_id).price;
         else if (!adjust) line.unit = Number(entry.querySelector('[name="unit"]').value);
         return line;
       });
-      return api("/api/operations/" + kind, {
+      return api("/api/operations/" + (ticket ? ticket.id + "/edit" : kind), {
+        ...(ticket ? {revision:ticket.edits?.length || 0, paymentCount:ticket.credit?.payments.length || 0} : {}),
         request_key, lines, day: data.get("day"), note: data.get("note"),
         method: data.get("method") || "", contact_id: Number(data.get("contact_id")) || null,
         discount: Number(data.get("discount")) || 0,
@@ -1269,7 +1279,7 @@ function orderForm(kind, initialLines = []) {
     for (const entry of entries) {
       const selected = possible.find(p => p.id === Number(entry.querySelector("select").value));
       const qty = Number(entry.querySelector('[name="quantity"]').value);
-      if (sale) {
+      if (sale && !ticket) {
         entry.querySelector(".preview-price").textContent = selected ? fcfa(selected.price) + " / u." : "—";
         sum += (selected?.price || 0) * qty;
       } else if (!adjust) {
@@ -1288,11 +1298,11 @@ function orderForm(kind, initialLines = []) {
       }
       form.elements.contact_id.required = partial;
       form.elements.deposit.required = partial;
-      form.elements.deposit.max = Math.max(total - 1, 0);
+      form.elements.deposit.max = Math.max(total - Math.max(1, paidLater), 0);
       form.elements.discount.max = Math.max(0, sum);
       form.elements.due.min = form.elements.day.value;
-      const received = partial ? form.elements.deposit.valueAsNumber : total;
-      const valid = total >= 0 && (!partial || form.elements.deposit.validity.valid && received < total);
+      const received = partial ? form.elements.deposit.valueAsNumber + paidLater : total;
+      const valid = total >= 0 && (!partial || form.elements.deposit.validity.valid && received <= total && form.elements.deposit.valueAsNumber < total);
       if (total < 0) target.textContent = "—";
       form.querySelector("#sale-received").textContent = Number.isFinite(received) && received >= 0 ? fcfa(received) : "—";
       form.querySelector("#sale-balance").textContent = valid ? fcfa(total - received) : "—";
@@ -1310,10 +1320,15 @@ function orderForm(kind, initialLines = []) {
         p.name + " · " + p.sku + (sale ? " (" + p.stock + " en stock)" : "")])], preset.id ?? "", 'required')) +
       field("Quantité", input("quantity", preset.quantity ?? 1, 'type="number" step="1" min="' + (adjust ? -100000 : 1) +
         '" max="100000" required' + (adjust ? "" : ' inputmode="numeric"'))) +
-      (sale ? '<div class="field"><span>Prix unitaire</span><span class="preview-price">—</span></div>' : adjust ? '<span></span>' :
+      (ticket ? field("Prix unitaire (FCFA)", input("unit", preset.unit ?? "", 'type="number" inputmode="numeric" min="0" max="10000000" required')) :
+        sale ? '<div class="field"><span>Prix unitaire</span><span class="preview-price">—</span></div>' : adjust ? '<span></span>' :
         field("Coût unitaire (FCFA)", input("unit", "", 'type="number" inputmode="numeric" min="0" max="10000000" required'))) +
       '<button type="button" class="icon-button" data-remove-line aria-label="Retirer cette ligne">' + icon("close") + '</button>';
     container.append(row);
+    if (ticket) row.querySelector("select").addEventListener("change", event => {
+      row.querySelector('[name="unit"]').value = possible.find(p => p.id === Number(event.target.value))?.price ?? "";
+      update();
+    });
     row.querySelector("[data-remove-line]").addEventListener("click", () => {
       row.remove();
       form.dataset.dirty = "true";
@@ -1364,7 +1379,10 @@ function receipt(item) {
     (adjust ? "" : '<div class="order-total"><span>' + (sale ? "Total de la vente" : "Total de l’achat") +
       '</span><strong>' + esc(fcfa(item.total)) + '</strong></div>') +
     (item.credit ? creditDetails(item) : "") +
+    (item.edits?.length ? '<p class="substat">Dernière modification le ' + esc(pretty(item.edits.at(-1).day)) +
+      ' · Total avant correction : ' + esc(fcfa(item.edits.at(-1).before.total)) + '</p>' : "") +
     '<div class="actions dialog-actions no-print">' +
+    (sale && !item.canceled_at ? button("Modifier la vente", "edit-sale", {id:item.id, style:"primary"}) : "") +
     (sale && item.contact_id && !item.canceled_at ? button("Offre WhatsApp", "whatsapp-offer", {id: item.contact_id}) : "") +
     (item.credit && remaining(item) ? button("Enregistrer un règlement", "settle-sale", {id: item.id}) : "") +
     (sale && !item.canceled_at ? button("Annuler la vente", "cancel-sale", {id: item.id, style: "danger"}) : '') +
@@ -1468,6 +1486,11 @@ async function settleTicket(id) {
 }
 
 const commands = {
+  "edit-sale": async id => {
+    const ticket = await api("/api/operations/" + id);
+    await refresh();
+    orderForm("sale", ticket.lines.map(l => ({id:l.product_id, quantity:l.quantity, unit:l.unit})), ticket);
+  },
   "offer-sent": async id => {
     const result = await api("/api/offers/" + id + "/sent", {});
     await clientAccount(result.clientId);

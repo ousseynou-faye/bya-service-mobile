@@ -48,11 +48,32 @@ export function backupData(raw) {
         bounded(line.unit, 0, MAX_PRICE) && bounded(line.cost, 0, MAX_PRICE * 100));
       const key = `${o.id}/${line.product_id}/${o.kind}`;
       require(!expected.has(key));
-      expected.set(key, {delta: o.kind === "sale" ? -line.quantity : line.quantity, day: o.day});
+      if (!o.edits?.length) expected.set(key, {delta: o.kind === "sale" ? -line.quantity : line.quantity, day: o.day});
       if (o.canceled_at) expected.set(`${o.id}/${line.product_id}/return`, {delta: line.quantity, day: o.canceled_at.slice(0, 10)});
       subtotal += line.quantity * line.unit;
     }
     require(bounded(o.discount, 0, o.kind === "sale" ? subtotal : 0) && o.total === subtotal - o.discount);
+    if (o.edits !== undefined) {
+      require(o.kind === "sale" && Array.isArray(o.edits) &&
+        new Set(o.edits.map(e => e?.request_key)).size === o.edits.length &&
+        new Set(o.lines.map(l => l.product_id)).size === o.lines.length);
+      let next = new Map(o.lines.map(l => [l.product_id, l.quantity]));
+      for (let i = o.edits.length - 1; i >= 0; i--) {
+        const e = o.edits[i], b = e?.before;
+        require(b && isDay(e.day) && isDay(b.day) && bounded(b.total, 0, Number.MAX_SAFE_INTEGER) &&
+          /^[A-Za-z0-9-]{16,64}$/.test(e.request_key) && string(e.signature, 100000) &&
+          Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 100 &&
+          b.items.every(l => l && knownProducts.has(l.product_id) && bounded(l.quantity, 1, MAX_QUANTITY)));
+        const prior = new Map(b.items.map(l => [l.product_id, l.quantity]));
+        require(prior.size === b.items.length);
+        for (const pid of new Set([...prior.keys(), ...next.keys()])) {
+          const delta = (prior.get(pid) || 0) - (next.get(pid) || 0);
+          if (delta) expected.set(o.id + "/" + pid + "/correction/" + (i + 1), {delta, day:e.day});
+        }
+        if (i === 0) for (const [pid, qty] of prior) expected.set(o.id + "/" + pid + "/sale", {delta:-qty, day:b.day});
+        next = prior;
+      }
+    }
     if (o.credit !== undefined) {
       const c = o.credit;
       require(c && o.kind === "sale" && o.contact_id && bounded(c.deposit, 0, o.total - 1) &&
@@ -69,7 +90,7 @@ export function backupData(raw) {
   }
   const balances = new Map();
   for (const m of [...movements].sort((a, b) => a.id - b.id)) {
-    const key = `${m.operation_id}/${m.product_id}/${m.kind}`;
+    const key = `${m.operation_id}/${m.product_id}/${m.kind}` + (m.kind === "correction" ? "/" + m.revision : "");
     const match = expected.get(key);
     require(match && match.delta === m.delta && match.day === m.day);
     expected.delete(key);

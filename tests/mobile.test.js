@@ -6,7 +6,7 @@ import {activateProduct, addExpense, addOperation, blank, cancelExpense, cancelS
 import {bootstrap, clientSummary, productHistory, replenishment, report, stockLevel, stockTotals} from "../app/src/reports.js";
 import {backupData, backupFile} from "../app/src/backup.js";
 import {changeDrawer, drawer} from "../app/src/drawer.js";
-import {remaining, saveContact, settleSale} from "../app/src/model.js";
+import {amendSale, remaining, saveContact, settleSale} from "../app/src/model.js";
 
 test("Pack à 7 000 FCFA, acompte Wave puis solde en espèces deux jours après", () => {
   const {state, item} = fixture();
@@ -166,6 +166,51 @@ function fixture() {
   addOperation(state, "purchase", {request_key: "achat-0000000000000", method: "Wave", lines: [{product_id: item.id, quantity: 5, unit: 800}]});
   return {state, item};
 }
+
+test("Correction du panier sur le même ticket, prix historique, stock, caisse et restauration", () => {
+  const {state, item} = fixture();
+  const other = saveProduct(state, {...product, sku:"P02", name:"Pack"});
+  addOperation(state, "purchase", {request_key:"achat-pack-000000001", method:"Wave", lines:[{product_id:other.id, quantity:3, unit:1000}]});
+  const sale = addOperation(state,"sale",{request_key:"vente-a-editer-0001",method:"Wave",lines:[{product_id:item.id,quantity:5}]});
+  saveProduct(state, {...product,price:2500},item.id);
+  const edit = {request_key:"modification-0000001",revision:0,paymentCount:0,day:sale.day,note:"Correction du panier",
+    method:"Espèces",discount:500,lines:[{product_id:item.id,quantity:2,unit:2000},{product_id:other.id,quantity:1,unit:3500}]};
+  const result = amendSale(state,edit,sale.id);
+  assert.deepEqual([result.number,result.total,item.stock,other.stock,report(state).channels["Espèces"],report(state).channels.Wave],
+    [sale.number,7000,3,2,7000,0]);
+  amendSale(state,edit,sale.id);
+  assert.equal(state.operations.filter(o=>o.kind === "sale").length,1);
+  assert.deepEqual(backupData(JSON.parse(backupFile(state))),state);
+  const again = {...edit,request_key:"modification-0000002",revision:1,lines:[{product_id:other.id,quantity:2,unit:3500}]};
+  const snapshot = structuredClone(state);
+  assert.throws(()=>amendSale(state,{...again,revision:0},sale.id),/changé/);
+  assert.throws(()=>amendSale(state,{...again,lines:[{product_id:other.id,quantity:4,unit:3500}]},sale.id),/insuffisant/);
+  assert.deepEqual(state,snapshot);
+  amendSale(state,again,sale.id);
+  assert.deepEqual([item.stock,other.stock],[5,1]);
+  cancelSale(state,{reason:"Retour"},sale.id);
+  assert.throws(()=>amendSale(state,{...again,request_key:"modification-0000003"},sale.id),/validée/);
+  assert.deepEqual([item.stock,other.stock],[5,3]);
+  assert.deepEqual(backupData(JSON.parse(backupFile(state))),state);
+});
+
+test("La correction conserve les règlements existants et protège les journées clôturées", () => {
+  const {state,item} = fixture();
+  const client = saveContact(state,{kind:"client",name:"Cliente test"});
+  const sale = addOperation(state,"sale",{request_key:"vente-credit-edit001",method:"Wave",payment_mode:"partial",
+    deposit:500,contact_id:client.id,lines:[{product_id:item.id,quantity:2}]});
+  settleSale(state,{request_key:"paiement-credit-0001",amount:1500,method:"Espèces"},sale.id);
+  const edit = {request_key:"modifier-credit-0001",revision:0,paymentCount:1,day:sale.day,method:"Wave",
+    contact_id:client.id,payment_mode:"partial",deposit:1000,lines:[{product_id:item.id,quantity:1,unit:3000}]};
+  assert.throws(()=>amendSale(state,{...edit,paymentCount:0},sale.id),/changé/);
+  assert.throws(()=>amendSale(state,{...edit,discount:1000},sale.id),/inférieur/);
+  assert.equal(remaining(amendSale(state,edit,sale.id)),500);
+  assert.equal(report(state).collected,2500);
+  changeDrawer(state,"open",{day:sale.day,opening:0});
+  changeDrawer(state,"close",{day:sale.day,expected:1500,counted:1500});
+  assert.throws(()=>amendSale(state,{...edit,revision:1,request_key:"modifier-credit-0002"},sale.id),/clôturée/);
+  assert.deepEqual(backupData(JSON.parse(backupFile(state))),state);
+});
 
 test("Stock restant après vente, annulation et comptage physique", () => {
   const {state, item} = fixture();
