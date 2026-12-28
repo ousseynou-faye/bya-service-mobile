@@ -1,4 +1,4 @@
-# Système de design, Bya Service 3.0
+# Système de design, Bya Service 3.1
 
 Référence pour garder une interface cohérente lors des prochaines évolutions.
 
@@ -48,7 +48,11 @@ Figtree, police libre (licence OFL dans `app/assets/fonts/OFL.txt`), un seul fic
 | Bandeau de chiffres | `.figures` > `.figure` (`.lead`, `.bad`), évolution avec `.delta` |
 | Choix exclusif | `.segments` (2 ou 3 options), `.chips` (liste), `.view-picker` (vues d’une page) |
 | Listes de montants | `.ledger`, `.shares` |
-| Tableaux | `table()` : fiches sur téléphone, sauf option `compact` |
+| Listes | `row()`, `rows()`, `rowsByDay()` : lignes groupées par jour, utilisées à la place des tableaux jusqu’à 900 px |
+| Longues listes | `paged()` : 40 lignes, puis « Afficher la suite » |
+| Période | `periodPicker()` : choix rapides et calendrier, commun à la caisse, aux achats, aux dépenses et aux finances |
+| État vide | `empty()` : illustration, explication et action |
+| Tableaux | `table()` : ordinateur, et tableaux courts avec l’option `compact` |
 | Fenêtres | `showDialog()`, `dialogForm()`, confirmation intégrée avec `askInline()` |
 
 ## 6. Ajouter un ingrédient ou une forme de produit
@@ -58,6 +62,6 @@ Dans `app/ui/art.js`, `INGREDIENTS` associe des mots du nom à une couleur et `s
 ## 7. Avant publication
 
 1. `node --test`
-2. Contrôler en clair et en sombre, à 360, 390 et 1440 px.
+2. Contrôler en clair et en sombre, à 360, 390, 768 et 1440 px, et en paysage (844 × 390).
 3. Incrémenter la version dans `app/sw.js`, `app/src/model.js` et `package.json`.
 4. Ajouter tout nouveau fichier à la liste de `app/sw.js` (un test le vérifie pour `src/` et `ui/`).

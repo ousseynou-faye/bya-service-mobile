@@ -7,7 +7,7 @@ import {bucket, columns} from "./charts.js";
 import {renderHome, saleStatus} from "./home.js";
 import {renderSell} from "./sell.js";
 import "./search.js";
-import {activeProducts, api, askInline, avatar, badge, button, channels, chatLink, closeDialog, commands, currentPeriod, dayOffset, delta, dialog, dialogForm, empty, esc, fcfa, field, figures, financePresets, formError, formHtml, formObject, heading, hooks, icon, initialPeriod, input, journalTypes, link, main, number, paymentField, phoneDisplay, pick, pretty, productName, productStatus, productVisual, queryPeriod, requestKey, searchText, sections, share, shortDate, showDialog, stat, state, stockAlerts, stockCost, table, td, titlebar, toast} from "./core.js";
+import {activeProducts, api, askInline, avatar, badge, button, channels, chatLink, closeDialog, commands, currentPeriod, dayOffset, delta, dialog, dialogForm, empty, esc, fcfa, field, figures, financePresets, formError, formHtml, formObject, heading, hooks, icon, initialPeriod, input, journalTypes, leadIcon, link, main, number, paged, paymentField, phone, phoneDisplay, pick, pretty, productName, productStatus, productVisual, queryPeriod, requestKey, row, rows, rowsByDay, searchText, sections, share, shortDate, showDialog, stat, state, stockAlerts, stockCost, table, td, titlebar, toast} from "./core.js";
 
 const menuControls = [document.getElementById("toggle-menu"), document.getElementById("mobile-menu")];
 
@@ -37,13 +37,17 @@ function navigation() {
 
 // Tickets : tableau sur ordinateur, cartes sur téléphone
 function recentSales(items) {
-  return table(["Ticket", "Date", "Cliente", "Paiement", "Montant", "Statut", "Actions"], items, sale =>
+  const totals = day => fcfa(items.filter(s => s.day === day && !s.canceled_at).reduce((sum, s) => sum + s.total, 0));
+  return paged("tickets", items, shown => phone.matches && shown.length ? rowsByDay(shown, sale => row({
+    lead: sale.contact_name ? avatar(sale.contact_name) : leadIcon("receipt"), title: sale.contact_name || "Cliente de passage", sub: sale.number + ", " + sale.method,
+    value: esc(fcfa(sale.total)), note: saleStatus(sale), action: "detail", id: sale.id}), totals) :
+  table(["Ticket", "Date", "Cliente", "Paiement", "Montant", "Statut", "Actions"], shown, sale =>
     td("<strong>" + esc(sale.number) + "</strong>") + td(esc(pretty(sale.day))) +
     td(esc(sale.contact_name || "Cliente de passage"), "wrap-cell") + td(esc(sale.method)) +
     td("<strong>" + esc(fcfa(sale.total)) + "</strong>", "numeric") + td(saleStatus(sale)) +
     td(button("Voir", "detail", {id: sale.id, small: true}) +
       (sale.canceled_at ? "" : button("Modifier", "edit-sale", {id: sale.id, small: true, style: "subtle"}))),
-    "Aucune vente sur cette période.");
+    "Aucune vente sur cette période.", "Choisissez une autre période ou enregistrez une vente."));
 }
 
 function reminderLink(name, phone, tickets, style, small) {
@@ -52,22 +56,29 @@ function reminderLink(name, phone, tickets, style, small) {
 
 function expectedPayments() {
   const phones = new Map(state.data.contacts.map(c => [c.id, c.phone]));
-  showDialog("Paiements attendus", table(["Cliente", "Ticket", "Échéance", "Reste à payer", "Actions"], state.data.expected, s =>
-    td("<strong>" + esc(s.name) + "</strong>", "wrap-cell") + td(esc(s.number)) + td(esc(pretty(s.due)) + " " +
-      (s.due < state.data.today ? badge("En retard", "bad") : badge("Aujourd’hui", "warn"))) +
-    td("<strong>" + esc(fcfa(s.balance)) + "</strong>", "numeric") + td('<div class="actions">' + button("Encaisser", "settle-sale", {id:s.id, small:true}) +
-      reminderLink(s.name, phones.get(s.contact_id), [s], "subtle", true) + '</div>'),
-    "Aucune échéance à traiter.", "Les tickets avec un solde et une échéance atteinte apparaissent ici."), true);
+  showDialog("Paiements attendus", state.data.expected.length ? '<ul class="due-list">' + state.data.expected.map(s => '<li>' + avatar(s.name) +
+    '<div><strong>' + esc(s.name) + '</strong><small>' + esc(s.number + ", prévu le " + pretty(s.due)) + '</small></div><div class="due-end"><b>' + esc(fcfa(s.balance)) + '</b>' +
+    (s.due < state.data.today ? badge("En retard", "bad") : badge("Aujourd’hui", "warn")) + '</div><div class="actions">' +
+    button("Encaisser", "settle-sale", {id: s.id, small: true, style: "primary"}) + reminderLink(s.name, phones.get(s.contact_id), [s], "secondary", true) + '</div></li>').join("") + '</ul>' :
+    empty("Aucune échéance à traiter.", "Les tickets avec un reste à payer arrivé à échéance apparaissent ici."));
 }
 
-function dateToolbar(key) {
+// Période d’une page : choix rapides, puis dates libres
+function periodPicker(key) {
   const period = currentPeriod(key);
-  return '<form class="toolbar" data-period="' + key + '">' +
-    field("Du", input("start", period.start, 'type="date" required')) +
-    field("Au", input("end", period.end, 'type="date" required')) +
-    '<button class="btn secondary" type="submit">Appliquer</button>' +
-    '</form>';
+  const active = Object.keys(financePresets).find(preset => {
+    const range = financeRange(preset);
+    return range.start === period.start && range.end === period.end;
+  });
+  return '<div class="period"><div class="chips" role="group" aria-label="Période"><button type="button" class="date-toggle" data-dates aria-expanded="' + !active + '" aria-label="Choisir les dates">' + icon("calendar") + '</button>' +
+    Object.entries(financePresets).map(([preset, label]) =>
+      '<button type="button" data-preset="' + preset + '" data-key="' + key + '" aria-pressed="' + (preset === active) + '">' + label + '</button>').join("") + '</div>' +
+    '<form class="toolbar" data-period="' + key + '"' + (active ? ' hidden' : '') + '>' +
+    field("Du", input("start", period.start, 'type="date" required')) + field("Au", input("end", period.end, 'type="date" required')) +
+    '<button class="btn secondary" type="submit">Appliquer</button></form></div>';
 }
+
+const searchBox = (id, value, label) => '<label class="search-field">' + icon("search") + '<input id="' + id + '" type="search" placeholder="' + label + '" aria-label="' + label + '" value="' + esc(value) + '"></label>';
 
 function matchingTickets() {
   const query = state.ticketQuery.trim().toLocaleLowerCase("fr");
@@ -104,6 +115,7 @@ main.addEventListener("click", event => {
   if (!control) return;
   selectedView[state.page] = control.dataset.view;
   displayView(state.page);
+  revealChoice();
 });
 
 function drawerPanel(view) {
@@ -175,15 +187,13 @@ function editDrawer(action) {
 function renderCash(report) {
   state.cashSales = report.sales;
   return heading("Caisse et tickets", "",
-    button("Nouvelle vente", "new-sale", {style: "primary", icon: "cart"})) +
+    button("Nouvelle vente", "new-sale", {style: "primary", icon: "cart", wide: true})) +
     viewPicker("cash") + drawerPanel(currentDrawer) +
-    figures([stat("Encaissements nets", fcfa(report.collected), "Remboursements déduits", {tone: "lead"}),
+    '<div data-panel="tickets">' + periodPicker("cash") + figures([stat("Encaissé", fcfa(report.collected), "Remboursements déduits", {tone: "lead"}),
       stat("Tickets", number.format(report.sale_count), "Hors annulations"), stat("Articles vendus", number.format(report.units_sold)),
-      stat("Panier moyen", report.sale_count ? fcfa(report.revenue / report.sale_count) : "—")], ' data-panel="tickets"') +
-    '<section class="panel table-panel" data-panel="tickets">' + titlebar("Historique des ventes") + dateToolbar("cash") +
-    '<div class="toolbar">' + field("Rechercher un ticket", input("ticket-search", state.ticketQuery,
-      'id="ticket-search" type="search" placeholder="Ticket, client ou paiement"')) +
-    '</div><div id="ticket-results">' + matchingTickets() + '</div></section>';
+      stat("Panier moyen", report.sale_count ? fcfa(report.revenue / report.sale_count) : "—")]) +
+    '<div class="filters single">' + searchBox("ticket-search", state.ticketQuery, "Ticket, cliente ou paiement") +
+    '</div><div id="ticket-results" class="list-panel">' + matchingTickets() + '</div></div>';
 }
 
 function productRows() {
@@ -194,7 +204,7 @@ function productRows() {
     searchText(p.name + " " + p.sku).includes(query));
   if (!items.length) return state.data.products.length
     ? empty("Aucun produit ne correspond.", "Modifiez la recherche ou les filtres.")
-    : empty("Votre catalogue est vide.", "Ajoutez votre premier savon ou produit cosmétique.");
+    : empty("Votre catalogue est vide", "Ajoutez votre premier savon ou produit cosmétique.", button("Ajouter un produit", "new-product", {style: "primary", icon: "plus"}));
   return '<ul class="catalog">' + items.map(p => '<li><button type="button" class="catalog-card" data-action="product-history" data-id="' + p.id + '">' +
     productVisual(p) + '<span class="catalog-text"><strong>' + esc(p.name) + '</strong><small>' + esc(p.sku) + '</small></span>' +
     '<span class="catalog-price">' + esc(fcfa(p.price)) + '</span><span class="catalog-stock"><span>' + (p.active ? number.format(p.stock) + ' en stock' : '') + '</span>' +
@@ -229,12 +239,14 @@ function renderReplenishment(items) {
     titlebar("Liste d’achat", "Cible indicative par produit égale à deux fois le seuil, avec un minimum d’une unité.") +
     '<div class="replenishment-toolbar"><label class="stock-choice"><input type="checkbox" id="select-stock-all">Tout sélectionner</label>' +
     '<span id="stock-choice-count" role="status">0 produit sélectionné</span></div>' +
+    (phone.matches ? '<ul class="rows">' + items.map(p => '<li><label class="row pick-row"><input class="stock-check" type="checkbox" name="stock-choice" value="' + p.id + '" aria-label="' + esc("Sélectionner " + p.name) + '">' + productVisual(p) +
+      '<span class="row-main"><strong>' + esc(p.name) + '</strong><small>' + (p.stock ? number.format(p.stock) + " en stock, " + autonomy(p) : "Rupture de stock") + '</small></span><span class="row-end"><b>' + number.format(p.quantity) + '</b><small>à commander</small></span></label></li>').join("") + '</ul>' :
     table(["Produit", "État", "Stock", "Autonomie", "Seuil", "À commander"], items, p =>
       td('<label class="pick-product"><input class="stock-check" type="checkbox" name="stock-choice" value="' + p.id +
         '" aria-label="Sélectionner ' + esc(p.name + ', ' + p.sku) + '">' + productName(p) + '</label>') +
       td(p.stock ? badge("Stock bas", "warn") : badge("Rupture", "bad")) +
       td(number.format(p.stock), "numeric") + td(autonomy(p), "numeric") + td(number.format(p.threshold), "numeric") +
-      td('<strong class="suggested-quantity">' + number.format(p.quantity) + '</strong>', "numeric"), "Aucun produit.") +
+      td('<strong class="suggested-quantity">' + number.format(p.quantity) + '</strong>', "numeric"), "Aucun produit.")) +
     '<div class="form-error" role="alert" hidden></div><div class="replenishment-footer">' +
     '<p class="inline-help">Vérifiez le fournisseur, les quantités et les coûts avant d’enregistrer.</p>' +
     '<button type="submit" class="btn primary" disabled>' + icon("box") + 'Préparer l’achat</button></div></form>';
@@ -318,13 +330,14 @@ function inventoryRows() {
   const totals = filtered && items.length ? stockTotals(items) : null;
   return (totals ? '<p class="inventory-subtotal">Sélection · ' + number.format(items.length) + ' réf. · ' +
     number.format(totals.units) + ' unité(s) · ' + stockCost(totals.cost) + ' au coût d’achat</p>' : '') +
-    table(["Produit", "Stock restant", "Seuil", "Valeur au coût", "État", "Actions"], items, p =>
+    (phone.matches && items.length ? rows(items.map(p => row({lead: productVisual(p), title: p.name, sub: stockCost(BigInt(p.average) * BigInt(p.stock)) + ", seuil " + number.format(p.threshold),
+      value: number.format(p.stock), note: stockLevel(p) === "available" ? stockGauge(p) : productStatus(p), action: "product-history", id: p.id}))) : table(["Produit", "Stock restant", "Seuil", "Valeur au coût", "État", "Actions"], items, p =>
       td(productName(p)) + td('<strong class="inventory-qty">' + number.format(p.stock) + '</strong>' + stockGauge(p), "numeric") +
       td(number.format(p.threshold), "numeric") + td(stockCost(BigInt(p.average) * BigInt(p.stock)), "numeric") +
       td(productStatus(p)) + td('<div class="actions">' + button("Compter", "count-stock", {id: p.id, small: true}) +
         button("Fiche", "product-history", {id: p.id, small: true, style: "subtle"}) + '</div>'),
       filtered ? "Aucun produit ne correspond à cette sélection." : "Aucun produit actif.",
-      filtered ? "Modifiez la recherche ou choisissez « Tous les états »." : "Ajoutez une référence dans Produits pour commencer.");
+      filtered ? "Modifiez la recherche ou choisissez « Tous les états »." : "Ajoutez un produit pour commencer."));
 }
 
 // Jauge du stock : pleine à deux fois le seuil d’alerte, colorée selon l’état
@@ -335,30 +348,22 @@ function stockGauge(p) {
 }
 
 function renderStock(movements, report) {
-  return heading("Achats et stock", "",
-    button("Enregistrer un achat", "new-purchase", {style: "primary", icon: "plus"}) +
-    link("Réapprovisionner", "#replenish", "secondary") + button("Ajuster le stock", "new-adjust", {icon: "stack"})) +
-    stockOverview() + viewPicker("stock") + '<section class="panel table-panel" data-panel="inventory">' +
-    titlebar("Inventaire par produit", "Les ruptures et les stocks bas apparaissent en premier.") +
-    '<div class="toolbar">' + field("Rechercher un produit", input("inventory-query", state.inventoryQuery,
-      'id="inventory-query" type="search" placeholder="Nom ou référence"')) +
-    field("État du stock", pick("inventory-level", [["", "Tous les états"], ["empty", "Rupture"], ["low", "Stock bas"],
-      ["available", "Disponible"]], state.inventoryLevel, 'id="inventory-level"')) +
-    '</div><div id="inventory-results">' + inventoryRows() + '</div></section>' +
-    '<section class="panel table-panel" data-panel="purchases">' + titlebar("Achats enregistrés") + dateToolbar("stock") +
-    table(["Référence", "Date", "Fournisseur", "Montant", "Actions"], report.purchases, item =>
-      td("<strong>" + esc(item.number) + "</strong>") + td(esc(pretty(item.day))) +
-      td(esc(item.contact_name || "—")) + td(esc(fcfa(item.total)), "numeric") +
-      td(button("Voir l’achat", "detail", {id: item.id, small: true, style: "subtle"})),
-      "Aucun achat sur cette période.") + '</section>' +
-    '<section class="panel table-panel" data-panel="movements">' + titlebar("Mouvements de stock", "300 mouvements les plus récents pour le filtre choisi") +
-    '<div class="toolbar">' + field("Produit", pick("stock-filter", [["", "Tous les produits"],
-      ...state.data.products.map(p => [p.id, p.name + " · " + p.sku])], state.stockFilter, 'id="stock-filter"')) + '</div>' +
-    table(["Date", "Produit", "Mouvement", "Variation", "Stock après", "Actions"], movements, movement =>
-      td(esc(pretty(movement.day))) + td(esc(movement.name), "wrap-cell") + td(esc(channels[movement.kind])) +
-      td(change(movement.delta), "numeric") + td(number.format(movement.balance), "numeric") +
-      td(button("Détail", "detail", {id: movement.operation_id, small: true, style: "subtle"})),
-      "Aucun mouvement de stock.") + '</section>';
+  const products = new Map(state.data.products.map(p => [p.id, p]));
+  return heading("Achats et stock", "", button("Enregistrer un achat", "new-purchase", {style: "primary", icon: "plus", short: "Achat"}) +
+      button("Ajuster le stock", "new-adjust", {icon: "stack", short: "Ajuster"})) + viewPicker("stock") +
+    '<div data-panel="inventory">' + stockOverview() + '<div class="filters pair">' + searchBox("inventory-query", state.inventoryQuery, "Rechercher") +
+      pick("inventory-level", [["", "Tous les états"], ["empty", "Rupture"], ["low", "Stock bas"], ["available", "Disponible"]], state.inventoryLevel, 'id="inventory-level" aria-label="État du stock"') +
+      '</div><div id="inventory-results" class="list-panel">' + inventoryRows() + '</div></div>' +
+    '<div data-panel="purchases">' + periodPicker("stock") + '<div class="list-panel">' + paged("purchases", report.purchases, shown => phone.matches && shown.length ? rowsByDay(shown, item => row({lead: leadIcon("stack"),
+        title: item.contact_name || "Sans fournisseur", sub: item.number + (item.method ? ", " + item.method : ""), value: esc(fcfa(item.total)), action: "detail", id: item.id})) :
+      table(["Référence", "Date", "Fournisseur", "Montant", "Actions"], shown, item => td("<strong>" + esc(item.number) + "</strong>") + td(esc(pretty(item.day))) +
+        td(esc(item.contact_name || "—"), "wrap-cell") + td(esc(fcfa(item.total)), "numeric") + td(button("Voir", "detail", {id: item.id, small: true})),
+        "Aucun achat sur cette période.", "Choisissez une autre période ou enregistrez un achat.")) + '</div></div>' +
+    '<div data-panel="movements"><div class="filters single">' + pick("stock-filter", [["", "Tous les produits"], ...state.data.products.map(p => [p.id, p.name])], state.stockFilter, 'id="stock-filter" aria-label="Produit"') +
+      '</div><div class="list-panel">' + paged("movements", movements, shown => phone.matches && shown.length ? rowsByDay(shown, m => row({lead: productVisual(products.get(m.product_id)), title: m.name,
+        sub: channels[m.kind], value: change(m.delta), note: '<small>reste ' + number.format(m.balance) + '</small>', action: "detail", id: m.operation_id})) :
+      table(["Date", "Produit", "Mouvement", "Quantité", "Stock après", "Actions"], shown, m => td(esc(pretty(m.day))) + td(esc(m.name), "wrap-cell") + td(esc(channels[m.kind])) +
+        td(change(m.delta), "numeric") + td(number.format(m.balance), "numeric") + td(button("Détail", "detail", {id: m.operation_id, small: true, style: "subtle"})), "Aucun mouvement de stock.")) + '</div></div>';
 }
 
 function renderContacts() {
@@ -380,7 +385,7 @@ function contactRows() {
     (kind !== "client" || filter === "all" || (filter === "open" ? state.data.balances[c.id] > 0 : stats[c.id]?.segment === filter)) &&
     (!query || searchText(c.name).includes(query) || (digits && (c.phone || "").replace(/\D/g, "").includes(digits))));
   if (!items.length) return empty(kind === "client" ? "Aucune cliente trouvée." : "Aucun fournisseur trouvé.",
-    query || filter !== "all" ? "Modifiez la recherche ou le filtre." : "Ajoutez un premier contact pour suivre ses achats.");
+    query || filter !== "all" ? "Modifiez la recherche ou le filtre." : "Ajoutez un premier contact pour suivre ses achats.", button(kind === "client" ? "Ajouter une cliente" : "Ajouter un fournisseur", "new-contact", {style: "primary", icon: "plus"}));
   return '<ul class="people">' + items.map(c => {
     const row = stats[c.id], due = state.data.balances[c.id] || 0;
     const summary = kind === "client" ? (row ? '<span class="person-total"><b>' + esc(fcfa(row.total)) + '</b><small>' + number.format(row.count) + (row.count > 1 ? " achats" : " achat") +
@@ -392,31 +397,46 @@ function contactRows() {
 }
 
 function renderExpenses(report) {
-  return heading("Dépenses", "Transport, emballage, loyer et autres frais, hors achats de produits.",
-    button("Ajouter une dépense", "new-expense", {style: "primary", icon: "plus"})) +
-    figures([stat("Total de la période", fcfa(report.expenses_total), pretty(currentPeriod("expenses").start) + " au " + pretty(currentPeriod("expenses").end), {tone: "lead"}),
+  indexExpenses(report);
+  const totals = day => fcfa(report.expenses.filter(e => e.day === day && !e.canceled_at).reduce((sum, e) => sum + e.amount, 0));
+  return heading("Dépenses", "", button("Ajouter une dépense", "new-expense", {style: "primary", icon: "plus"})) + periodPicker("expenses") +
+    figures([stat("Total de la période", fcfa(report.expenses_total), "Hors achats de produits", {tone: "lead"}),
       ...report.expense_categories.slice(0, 3).map(([category, amount]) => stat(category, fcfa(amount), Math.round(amount / report.expenses_total * 100) + " % des dépenses"))]) +
-    '<section class="panel table-panel">' + titlebar("Journal des dépenses") + dateToolbar("expenses") +
-    table(["Date", "Catégorie", "Libellé", "Montant", "Statut", "Actions"], report.expenses, item =>
-      td(esc(pretty(item.day))) + td(esc(item.category)) + td(esc(item.note), "wrap-cell") +
-      td(esc(fcfa(item.amount)), "numeric") + td(item.canceled_at ? badge("Annulée", "bad") : badge("Validée", "good")) +
-      td(item.canceled_at ? "" : button("Annuler", "cancel-expense", {id: item.id, small: true, style: "subtle"})),
-      "Aucune dépense sur cette période.") + '</section>';
+    '<div class="list-panel">' + paged("expenses", report.expenses, shown => phone.matches && shown.length ? rowsByDay(shown, expenseRow, totals) :
+      table(["Date", "Catégorie", "Libellé", "Paiement", "Montant", "Statut", "Actions"], shown, item => td(esc(pretty(item.day))) + td("<strong>" + esc(item.category) + "</strong>") + td(esc(item.note), "wrap-cell") +
+        td(esc(item.method || "—")) + td(esc(fcfa(item.amount)), "numeric") + td(item.canceled_at ? badge("Annulée", "bad") : badge("Validée", "good")) + td(button("Voir", "expense", {id: item.id, small: true})),
+        "Aucune dépense sur cette période.", "Transport, emballage, loyer : notez-les pour connaître votre vrai résultat.")) + '</div>';
+}
+
+const expenseRow = item => row({lead: leadIcon("wallet"), title: item.category, sub: item.note, value: esc(fcfa(item.amount)), note: item.canceled_at ? badge("Annulée", "bad") : "", action: "expense", id: item.id});
+
+let expenseIndex = new Map();
+function indexExpenses(report) { expenseIndex = new Map(report.expenses.map(e => [e.id, e])); }
+
+function showExpense(id) {
+  const item = expenseIndex.get(id);
+  const line = (label, value) => '<div><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>';
+  showDialog("Dépense", '<p class="big">' + esc(fcfa(item.amount)) + '</p><dl class="ledger wide">' + line("Catégorie", item.category) + line("Date", pretty(item.day)) + line("Payé depuis", item.method || "Non précisé") +
+    line("Statut", item.canceled_at ? "Annulée" : "Validée") + '</dl><p class="expense-note">' + esc(item.note) + '</p>' +
+    (item.canceled_at ? "" : '<div class="actions dialog-actions">' + button("Annuler la dépense", "cancel-expense", {id, style: "danger"}) + '</div>'));
 }
 
 function financeJournal(report) {
   const {kind, status} = state.finance;
   const entries = report.journal.filter(entry => (!kind || entry.kind === kind) && (!status || entry.status === status));
-  return table(["Date", "Opération", "Contact ou catégorie", "Montant", "Impact sur le flux", "Statut", "Actions"], entries, entry => {
+  const symbols = {sale: "cart", purchase: "stack", expense: "wallet", withdrawal: "arrow", settlement: "check", refund: "clock"};
+  return paged("journal", entries, shown => phone.matches && shown.length ? rowsByDay(shown, entry => row({lead: leadIcon(symbols[entry.kind]), title: journalTypes[entry.kind] + (entry.party ? ", " + entry.party : ""),
+    sub: entry.number + (entry.method ? ", " + entry.method : ""), value: '<span class="change ' + (entry.flow > 0 ? "in" : "out") + '">' + esc((entry.flow > 0 ? "+" : "") + fcfa(entry.flow)) + '</span>',
+    note: entry.status === "canceled" ? badge("Annulée", "bad") : entry.flow !== entry.amount && entry.kind === "sale" ? '<small>sur ' + esc(fcfa(entry.amount)) + '</small>' : "",
+    action: entry.kind === "withdrawal" ? "" : entry.kind === "expense" ? "expense" : "detail", id: entry.id})) : table(["Date", "Opération", "Contact ou catégorie", "Montant", "Impact sur le flux", "Statut", "Actions"], shown, entry => {
     const canceled = entry.status === "canceled";
-    const action = entry.kind === "withdrawal" ? "" : entry.kind === "expense" ? (canceled ? "" : button("Annuler", "cancel-expense",
-      {id: entry.id, small: true, style: "subtle"})) : button("Détail", "detail", {id: entry.id, small: true, style: "subtle"});
+    const action = entry.kind === "withdrawal" ? "" : entry.kind === "expense" ? button("Détail", "expense", {id: entry.id, small: true, style: "subtle"}) : button("Détail", "detail", {id: entry.id, small: true, style: "subtle"});
     return td(esc(pretty(entry.day))) + td('<strong>' + esc(journalTypes[entry.kind] + ' · ' + entry.number) + '</strong>' +
       (entry.note ? '<span class="item-sub">' + esc(entry.note) + '</span>' : ''), "wrap-cell") +
       td(esc(entry.party || "—") + (entry.method ? '<span class="item-sub">' + esc(entry.method) + '</span>' : ''), "wrap-cell") +
       td(esc(fcfa(entry.amount)), "numeric") + td(esc((entry.flow > 0 ? "+" : "") + fcfa(entry.flow)), "numeric") +
       td(canceled ? badge("Annulée", "bad") : badge(entry.kind === "purchase" ? "Validé" : "Validée", "good")) + td(action);
-  }, "Aucune opération pour ces filtres.", "Modifiez la période, le type ou le statut pour élargir la recherche.");
+  }, "Aucune opération pour ces filtres.", "Modifiez la période, le type ou le statut pour élargir la recherche."));
 }
 
 function financeExportUrl() {
@@ -426,27 +446,21 @@ function financeExportUrl() {
 
 function renderReports(report, detail) {
   const period = currentPeriod("reports"), before = detail.previous;
+  indexExpenses(report);
   const {kind, status} = state.finance;
   const income = Object.entries(report.channels).filter(([, amount]) => amount !== 0);
   const incomeTotal = income.reduce((sum, [, amount]) => sum + Math.max(0, amount), 0);
-  const matching = Object.keys(financePresets).filter(preset => {
-    const range = financeRange(preset);
-    return range.start === period.start && range.end === period.end;
-  });
-  const active = matching.includes(state.finance.preset) ? state.finance.preset : matching[0];
-  const versus = "sur la période précédente";
   const minus = value => (value ? "− " : "") + fcfa(value);
   const line = (label, value, cls = "") => '<div' + (cls ? ' class="' + cls + '"' : '') + '><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>';
-  const best = Math.max(...detail.weekdays);
-  return heading("Finances", pretty(period.start) + " au " + pretty(period.end), button("Imprimer le bilan", "print-report", {icon: "print"}) +
-      button("Ajouter une dépense", "new-expense", {style: "primary", icon: "plus"})) +
-    '<section class="finance-period" aria-label="Période financière"><div class="chips">' + Object.entries(financePresets).map(([preset, label]) =>
-      button(label, "finance-" + preset, {style: "chip", pressed: preset === active})).join("") + '</div>' +
-    '<details class="period-custom"' + (active ? '' : ' open') + '><summary>Choisir les dates</summary>' + dateToolbar("reports") + '</details></section>' + viewPicker("reports") +
-    '<div data-panel="summary">' + figures([stat("Ventes", fcfa(report.revenue), "", {tone: "lead", delta: delta(report.revenue, before.revenue, versus)}),
-      stat("Marge brute", fcfa(report.gross_margin), "", {delta: delta(report.gross_margin, before.margin, versus)}),
-      stat("Dépenses", fcfa(report.expenses_total), "", {delta: delta(report.expenses_total, before.expenses, versus, false)}),
-      stat("Résultat estimé", fcfa(report.result), "", {tone: report.result < 0 ? "bad" : "", delta: delta(report.result, before.result, versus)})]) +
+  const best = Math.max(...detail.weekdays), products = new Map(state.data.products.map(p => [p.id, p]));
+  return heading("Finances", pretty(period.start) + " au " + pretty(period.end), button("Imprimer le bilan", "print-report", {icon: "print", short: "Imprimer"}) +
+      button("Ajouter une dépense", "new-expense", {style: "primary", icon: "plus", short: "Dépense"})) +
+    periodPicker("reports") + viewPicker("reports") +
+    '<div data-panel="summary">' + figures([stat("Ventes", fcfa(report.revenue), "", {tone: "lead", delta: delta(report.revenue, before.revenue)}),
+      stat("Marge brute", fcfa(report.gross_margin), "", {delta: delta(report.gross_margin, before.margin)}),
+      stat("Dépenses", fcfa(report.expenses_total), "", {delta: delta(report.expenses_total, before.expenses, false)}),
+      stat("Résultat estimé", fcfa(report.result), "", {tone: report.result < 0 ? "bad" : "", delta: delta(report.result, before.result)})]) +
+    (before.revenue || before.expenses ? '<p class="figures-note">Évolution par rapport à la période du ' + esc(pretty(before.start) + " au " + pretty(before.end)) + '</p>' : '') +
     '<section class="panel">' + titlebar("Ventes sur la période", report.sale_count + (report.sale_count > 1 ? " tickets" : " ticket") + (report.sale_count ? ", panier moyen de " + fcfa(report.revenue / report.sale_count) : "")) +
       columns(bucket(report.series), "Ventes en FCFA") + '</section>' +
     '<div class="split"><section class="panel">' + titlebar("Du chiffre d’affaires au résultat") + '<dl class="ledger wide">' +
@@ -456,8 +470,10 @@ function renderReports(report, detail) {
       '<li class="quiet">Aucun encaissement sur cette période.</li>') + '</ul><dl class="ledger wide">' + line("Total encaissé", fcfa(report.collected), "sum") + line("Achats de produits", minus(report.purchases_total)) +
       line("Dépenses", minus(report.expenses_total)) + line("Retraits", minus(report.withdrawals_total)) + line("Mouvement net", fcfa(report.net_flow), "sum total") + '</dl></section></div></div>' +
     '<div data-panel="analysis"><section class="panel">' + titlebar("Rentabilité par produit", "Marge après remises, du produit le plus rentable au moins rentable") +
-      table(["Produit", "Vendus", "Ventes", "Marge", "Taux"], detail.products, p => td('<strong>' + esc(p.name) + '</strong>', "wrap-cell") + td(number.format(p.units), "numeric") +
-        td(esc(fcfa(p.revenue)), "numeric") + td('<strong>' + esc(fcfa(p.margin)) + '</strong>', "numeric") + td(p.rate === null ? "—" : p.rate + " %", "numeric"), "Aucune vente sur la période.") + '</section>' +
+      paged("profit", detail.products, shown => phone.matches && shown.length ? rows(shown.map(p => row({lead: productVisual(products.get(p.id)), title: p.name, sub: number.format(p.units) + (p.units > 1 ? " vendus" : " vendu") + ", " + fcfa(p.revenue),
+          value: esc(fcfa(p.margin)), note: p.rate === null ? "" : '<small>marge ' + p.rate + ' %</small>', action: "product-history", id: p.id}))) :
+        table(["Produit", "Vendus", "Ventes", "Marge", "Taux"], shown, p => td(productName(products.get(p.id)), "wrap-cell") + td(number.format(p.units), "numeric") +
+          td(esc(fcfa(p.revenue)), "numeric") + td('<strong>' + esc(fcfa(p.margin)) + '</strong>', "numeric") + td(p.rate === null ? "—" : p.rate + " %", "numeric"), "Aucune vente sur la période.")) + '</section>' +
     '<div class="split"><section class="panel">' + titlebar("Ventes par jour de la semaine") + '<ul class="shares">' + ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"].map((name, i) =>
       '<li><span>' + name + '</span><b>' + esc(fcfa(detail.weekdays[i])) + '</b><span class="track' + (best && detail.weekdays[i] === best ? " best" : "") + '"><i data-w="' + (best ? detail.weekdays[i] / best * 100 : 0).toFixed(1) + '"></i></span></li>').join("") + '</ul></section>' +
     '<section class="panel">' + titlebar("Meilleures clientes") + (detail.clients.length ? '<ol class="ranking">' + detail.clients.map(c => '<li><button type="button" data-action="client-account" data-id="' + c.id + '">' + avatar(c.name) +
@@ -465,10 +481,9 @@ function renderReports(report, detail) {
       '<p class="quiet">Aucune vente liée à une cliente.</p>') + (detail.walkin ? '<p class="quiet">Clientes de passage : ' + esc(fcfa(detail.walkin)) + '</p>' : '') + '</section></div>' +
     '<section class="panel">' + titlebar("Dépenses par catégorie") + '<ul class="shares">' + (report.expense_categories.map(([category, amount]) => '<li><span>' + esc(category) + '</span><b>' + esc(fcfa(amount)) + '</b>' + share(amount, report.expenses_total) + '</li>').join("") ||
       '<li class="quiet">Aucune dépense sur cette période.</li>') + '</ul></section></div>' +
-    '<section class="panel table-panel" data-panel="journal">' + titlebar("Journal financier", "Le fichier CSV reprend la période et les filtres.") +
-    '<div class="toolbar">' + field("Type d’opération", pick("finance-kind", [["", "Tous les types"], ...Object.entries(journalTypes)], kind, 'id="finance-kind"')) +
-    field("Statut", pick("finance-status", [["", "Tous les statuts"], ["valid", "Validées"], ["canceled", "Annulées"]], status, 'id="finance-status"')) +
-    '<span id="finance-export">' + link("Exporter le CSV", financeExportUrl(), "secondary", "download") + '</span></div>' +
+    '<section class="panel table-panel" data-panel="journal">' + titlebar("Journal financier", "", link("Exporter", financeExportUrl(), "secondary small", "download").replace('<button', '<button id="finance-export"')) +
+    '<div class="filters two">' + pick("finance-kind", [["", "Tous les types"], ...Object.entries(journalTypes)], kind, 'id="finance-kind" aria-label="Type d’opération"') +
+    pick("finance-status", [["", "Tous les statuts"], ["valid", "Validées"], ["canceled", "Annulées"]], status, 'id="finance-status" aria-label="Statut"') + '</div>' +
     '<div id="finance-journal" aria-live="polite">' + financeJournal(report) + '</div></section>';
 }
 
@@ -482,12 +497,6 @@ function financeRange(preset) {
     return {start: last.slice(0, 8) + "01", end: last};
   }
   return month;
-}
-
-function setFinancePeriod(preset) {
-  state.finance.preset = preset;
-  state.periods.reports = financeRange(preset);
-  return render().then(() => main.querySelector('[data-action="finance-' + preset + '"]')?.focus());
 }
 
 function renderSettings() {
@@ -517,6 +526,14 @@ function renderSettings() {
 async function refresh() {
   state.data = await api("/api/bootstrap");
   navigation();
+}
+
+// Fait défiler les pastilles pour montrer le choix actif en entier
+function revealChoice() {
+  for (const active of main.querySelectorAll(".chips [aria-pressed=true]")) {
+    const bar = active.parentElement;
+    bar.scrollLeft = active.offsetLeft - bar.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2;
+  }
 }
 
 // Dessine la rubrique courante. quiet conserve l’affichage pendant le rechargement.
@@ -555,6 +572,7 @@ async function render(quiet = false) {
     if (view !== state.view) return;
     main.innerHTML = html;
     if (workspaceViews[page]) displayView(page);
+    revealChoice();
   } catch (error) {
     if (view !== state.view) return;
     main.innerHTML = '<section class="panel">' + empty("La page n’a pas pu être chargée.", error.message) +
@@ -1058,23 +1076,21 @@ function creditDetails(sale) {
   const payments = salePayments(sale);
   return '<section>' + titlebar(sale.canceled_at ? "Crédit annulé" : remaining(sale) ? "Reste à payer · " + fcfa(remaining(sale)) : "Soldé",
     sale.credit.due ? "Échéance du " + pretty(sale.credit.due) : "") +
-    table(["Date", "Opération", "Moyen", "Montant reçu"], payments.map((p, i) => ({...p, initial: i === 0}))
-      .sort((a, b) => a.day.localeCompare(b.day)), p =>
-      td(esc(pretty(p.day))) + td(p.initial ? "Acompte" : "Règlement") + td(p.amount ? esc(p.method) : "—") +
-      td(esc(fcfa(p.amount)), "numeric"), "") + '</section>';
+    rows(payments.map((p, i) => ({...p, initial: i === 0})).filter(p => p.amount).sort((a, b) => a.day.localeCompare(b.day)).map(p =>
+      row({title: p.initial ? "Acompte" : "Règlement", sub: pretty(p.day) + ", " + p.method, value: esc(fcfa(p.amount))}))) + '</section>';
 }
 
 async function clientAccount(id) {
   const client = state.data.contacts.find(c => c.id === id);
   const {credits, purchases, offers, due, total} = await api("/api/client-summary?id=" + id);
-  const row = state.data.clients[id];
+  const stats = state.data.clients[id];
   const status = due < state.data.today ? "En retard" : due === state.data.today ? "Aujourd’hui" : "";
   const open = credits.filter(s => s.balance > 0);
   showDialog("Fiche cliente", '<div class="client-identity">' + avatar(client.name) + '<div><h3>' + esc(client.name) +
     '</h3><p>' + esc([phoneDisplay(client.phone), client.note].filter(v => v && v !== "—").join(", ") || "Téléphone à renseigner") + '</p></div>' +
-    (row?.segment === "loyal" ? badge("Fidèle", "good") : row?.segment === "dormant" ? badge("À relancer") : "") + '</div>' +
-    figures([stat("Total des achats", fcfa(row?.total || 0), row ? number.format(row.count) + (row.count > 1 ? " achats" : " achat") : "Aucun achat"),
-      stat("Dernier achat", row ? pretty(row.last) : "—"),
+    (stats?.segment === "loyal" ? badge("Fidèle", "good") : stats?.segment === "dormant" ? badge("À relancer") : "") + '</div>' +
+    figures([stat("Total des achats", fcfa(stats?.total || 0), stats ? number.format(stats.count) + (stats.count > 1 ? " achats" : " achat") : "Aucun achat"),
+      stat("Dernier achat", stats ? pretty(stats.last) : "—"),
       stat("Reste à payer", fcfa(total), total ? (due ? "Échéance : " + pretty(due) + (status ? " (" + status.toLowerCase() + ")" : "") : "Sans date prévue") : "Tout est réglé", {tone: total ? "bad" : ""})]) +
     '<div class="actions client-actions">' + (open.length ? button("Encaisser un règlement",
       open.length === 1 ? "settle-sale" : "choose-ticket", {id:open.length === 1 ? open[0].id : id, style:"primary"}) + reminderLink(client.name, client.phone, open) : "") +
@@ -1082,19 +1098,11 @@ async function clientAccount(id) {
     titlebar("Derniers achats") + table(["Date", "Articles", "Total"], purchases, s =>
       td(button(shortDate.format(new Date(s.day)), "detail", {id: s.id, style: "text"})) + td(esc(s.articles), "wrap-cell") + td(esc(fcfa(s.total)), "numeric"), "Aucun achat enregistré.") +
     titlebar("Tickets à crédit") +
-    table(["Ticket", "Échéance", "Montant", "Solde", "Actions"], credits, s =>
-      td(esc(s.number)) + td(s.due ? esc(pretty(s.due)) : "—") + td(esc(fcfa(s.total))) +
-      td(s.canceled ? "Annulé" : s.balance ? esc(fcfa(s.balance)) : "Soldé") +
-      td(button("Historique", "detail", {id: s.id, small: true}) +
-        (s.balance ? button("Enregistrer un règlement", "settle-sale", {id: s.id, small: true}) : "")),
-    "Aucune vente à crédit pour cette cliente.") +
-    titlebar("Historique des offres WhatsApp") +
-    table(["Préparée le", "Produit", "Offre", "Statut", "Suivi"], offers, o =>
-      td(esc(pretty(o.day))) + td(esc(o.productName), "wrap-cell") +
-      td((o.kind === "promo" ? "Promotion" : "Nouveauté") + " · " + esc(fcfa(o.price))) +
-      td(badge(o.sentDay ? "Envoyée" : "Préparée", o.sentDay ? "good" : "")) +
-      td(o.sentDay ? esc(pretty(o.sentDay)) : button("Marquer comme envoyée", "offer-sent", {id:o.id, small:true})),
-      "Aucune offre enregistrée pour cette cliente."), true);
+    (credits.length ? rows(credits.map(c => row({title: c.number, sub: (c.due ? "Échéance : " + pretty(c.due) : "Sans échéance") + ", ticket de " + fcfa(c.total),
+      value: c.balance ? esc(fcfa(c.balance)) : "", note: c.canceled ? badge("Annulé", "bad") : c.balance ? badge("À payer", "warn") : badge("Soldé", "good"), action: "detail", id: c.id}))) : '<p class="quiet">Aucune vente à crédit.</p>') +
+    titlebar("Offres WhatsApp") +
+    (offers.length ? '<ul class="offers">' + offers.map(o => '<li><div><strong>' + esc(o.productName) + '</strong><small>' + esc((o.kind === "promo" ? "Promotion" : "Nouveauté") + " à " + fcfa(o.price) + ", préparée le " + pretty(o.day)) + '</small></div>' +
+      (o.sentDay ? badge("Envoyée", "good") : button("Marquer comme envoyée", "offer-sent", {id: o.id, small: true})) + '</li>').join("") + '</ul>' : '<p class="quiet">Aucune offre pour le moment.</p>'), true);
 }
 
 async function settleTicket(id) {
@@ -1157,11 +1165,7 @@ Object.assign(commands, {
   "edit-product": editProduct, "toggle-product": toggleProduct,
   "product-history": showProductHistory, "product-movements": openProductMovements,
   "new-contact": () => editContact(), "edit-contact": editContact,
-  "new-expense": addExpense, "cancel-expense": cancelExpense,
-  "finance-today": () => setFinancePeriod("today"),
-  "finance-month": () => setFinancePeriod("month"),
-  "finance-previous": () => setFinancePeriod("previous"),
-  "finance-week": () => setFinancePeriod("week"), "finance-year": () => setFinancePeriod("year"),
+  "new-expense": addExpense, expense: showExpense, "cancel-expense": cancelExpense,
   "new-sale": () => { if (dialog.open) dialog.close(); location.hash = "sell"; },
   "new-purchase": () => orderForm("purchase"),
   "new-adjust": () => orderForm("adjust"),
@@ -1245,6 +1249,19 @@ for (const control of menuControls) {
 document.getElementById("nav-shade").addEventListener("click", () => setMenu(false, true));
 document.getElementById("close-menu").addEventListener("click", () => setMenu(false, true));
 main.addEventListener("click", event => {
+  const preset = event.target.closest("[data-preset]"), dates = event.target.closest("[data-dates]");
+  if (dates) {
+    const form = dates.closest(".period").querySelector("form");
+    form.hidden = !form.hidden;
+    dates.setAttribute("aria-expanded", String(!form.hidden));
+    return;
+  }
+  if (preset) {
+    const {key} = preset.dataset;
+    state.periods[key] = financeRange(preset.dataset.preset);
+    void render(true).then(() => main.querySelector('[data-preset="' + preset.dataset.preset + '"][data-key="' + key + '"]')?.focus());
+    return;
+  }
   const theme = event.target.closest("[data-theme-choice]"), kind = event.target.closest("[data-kind]");
   if (theme) {
     window.byaTheme(theme.dataset.themeChoice);
@@ -1308,7 +1325,7 @@ main.addEventListener("change", event => {
   if (id === "finance-kind" || id === "finance-status") {
     state.finance[id === "finance-kind" ? "kind" : "status"] = value;
     document.getElementById("finance-journal").innerHTML = financeJournal(state.finance.report);
-    document.querySelector("#finance-export [data-download]").dataset.download = financeExportUrl();
+    document.getElementById("finance-export").dataset.download = financeExportUrl();
   }
   if (id === "category-filter" || id === "product-status") {
     if (id === "category-filter") state.category = value;
@@ -1350,12 +1367,7 @@ main.addEventListener("submit", async event => {
       return;
     }
     state.periods[form.dataset.period] = {start, end};
-    if (form.dataset.period === "reports") {
-      await render();
-      main.querySelector('.finance-period [type="submit"]')?.focus();
-    } else {
-      await render(true);
-    }
+    await render(true);
   } else if (form.id === "settings-form") {
     if (form.querySelector('[type="submit"]').disabled) return;
     form.querySelector('[type="submit"]').disabled = true;
