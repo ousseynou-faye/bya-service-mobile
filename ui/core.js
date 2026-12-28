@@ -86,12 +86,13 @@ function requestKey() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+// options.short : libellé réduit affiché sur téléphone. options.wide : bouton masqué sur téléphone.
 function button(label, action, options = {}) {
   const style = options.style || "secondary";
-  return '<button type="button" class="btn ' + style + (options.small ? " small" : "") +
+  return '<button type="button" class="btn ' + style + (options.small ? " small" : "") + (options.wide ? " wide-only" : "") +
     '" data-action="' + esc(action) + '"' + (options.id == null ? "" : ' data-id="' + esc(options.id) + '"') +
-    (options.pressed == null ? "" : ' aria-pressed="' + options.pressed + '"') +
-    '>' + (options.icon ? icon(options.icon) : "") + esc(label) + '</button>';
+    (options.pressed == null ? "" : ' aria-pressed="' + options.pressed + '"') + (options.short ? ' aria-label="' + esc(label) + '"' : "") +
+    '>' + (options.icon ? icon(options.icon) : "") + (options.short ? '<span class="long">' + esc(label) + '</span><span class="short">' + esc(options.short) + '</span>' : esc(label)) + '</button>';
 }
 
 function link(label, href, style = "subtle", symbol = "arrow") {
@@ -107,9 +108,10 @@ function badge(label, tone = "") {
   return '<span class="badge ' + tone + '">' + esc(label) + '</span>';
 }
 
-function empty(title, description = "") {
-  return '<div class="empty"><p><strong>' + esc(title) + '</strong></p>' +
-    (description ? '<p>' + esc(description) + '</p>' : '') + '</div>';
+// État vide illustré, avec une action pour avancer
+function empty(title, description = "", action = "") {
+  return '<div class="empty"><div class="empty-art" aria-hidden="true">' + ["Savon curcuma", "Savon aloe", "Savon rose"].map(name => productArt({name, category: "Savons"})).join("") + '</div><p><strong>' +
+    esc(title) + '</strong></p>' + (description ? '<p>' + esc(description) + '</p>' : '') + action + '</div>';
 }
 
 function heading(title, description, action = "") {
@@ -159,11 +161,12 @@ function stat(label, value, blurb = "", options = {}) {
 }
 
 // Évolution par rapport à une période nommée. goodUp = false pour les dépenses.
-function delta(current, previous, label, goodUp = true) {
-  if (!previous || previous < 0) return '<span class="delta">' + esc("Pas de référence " + label) + '</span>';
+// Évolution par rapport à la période précédente. goodUp = false pour les dépenses.
+function delta(current, previous, goodUp = true) {
+  if (!(previous > 0)) return "";
   const percent = Math.round((current - previous) / previous * 100);
   const tone = percent === 0 ? "" : (percent > 0) === goodUp ? " good" : " bad";
-  return '<span class="delta' + tone + '"><b>' + (percent > 0 ? "+" : percent < 0 ? "−" : "") + number.format(Math.abs(percent)) + ' %</b> ' + esc(label) + '</span>';
+  return '<span class="delta' + tone + '">' + (percent > 0 ? "+" : percent < 0 ? "−" : "") + number.format(Math.abs(percent)) + ' %</span>';
 }
 
 function selectOptions(options, current) {
@@ -348,8 +351,46 @@ function share(value, total, tone = "") {
   return '<span class="share ' + tone + '"><span class="track"><i data-w="' + percent.toFixed(1) + '"></i></span><small>' + Math.round(percent) + ' %</small></span>';
 }
 
+// Téléphone et tablette : les listes remplacent les tableaux
+const phone = matchMedia("(max-width: 900px)");
+phone.addEventListener("change", () => { if (state.data) void hooks.render(true); });
+
+// Ligne de liste : repère visuel, titre et précision à gauche, valeur et état à droite
+function row({lead = "", title, sub = "", value = "", note = "", action, id}) {
+  const content = lead + '<span class="row-main"><strong>' + esc(title) + '</strong>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
+    '<span class="row-end">' + (value ? '<b>' + value + '</b>' : '') + note + '</span>';
+  return '<li>' + (action ? '<button type="button" class="row" data-action="' + action + '" data-id="' + esc(id) + '">' + content + '</button>' : '<div class="row">' + content + '</div>') + '</li>';
+}
+const rows = items => '<ul class="rows">' + items.join("") + '</ul>';
+const leadIcon = (name, tone = "") => '<span class="lead-icon ' + tone + '">' + icon(name) + '</span>';
+
+const groupDay = new Intl.DateTimeFormat("fr-SN", {weekday: "long", day: "numeric", month: "long", timeZone: "UTC"});
+function dayTitle(day) {
+  return day === state.data.today ? "Aujourd’hui" : day === dayOffset(state.data.today, -1) ? "Hier" : groupDay.format(new Date(day));
+}
+
+// Regroupe des lignes par jour ; total(day) ajoute un montant à droite de la date
+function rowsByDay(items, render, total) {
+  const groups = new Map();
+  for (const item of items) groups.set(item.day, [...(groups.get(item.day) || []), item]);
+  return [...groups].map(([day, list]) => '<section class="day-group"><h3><span>' + esc(dayTitle(day)) + '</span>' + (total ? '<span>' + esc(total(day)) + '</span>' : '') + '</h3>' + rows(list.map(render)) + '</section>').join("");
+}
+
+// Affiche les longues listes par tranches de 40
+const PAGE = 40, limits = {};
+function paged(key, items, draw) {
+  const limit = limits[key] || PAGE, left = items.length - limit;
+  return draw(items.slice(0, limit)) + (left > 0 ? '<button type="button" class="btn secondary more-rows" data-more="' + key + '">Afficher la suite (' + number.format(left) + ')</button>' : '');
+}
+main.addEventListener("click", event => {
+  const more = event.target.closest("[data-more]");
+  if (!more) return;
+  limits[more.dataset.more] = (limits[more.dataset.more] || PAGE) + PAGE;
+  void hooks.render(true);
+});
+
 // Lien vers une discussion WhatsApp, ouvert hors de l’application
 const chatLink = (label, href, style = "secondary", small = false) =>
   '<a class="btn ' + style + (small ? " small" : "") + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + icon("chat") + esc(label) + '</a>';
 
-export {activeProducts, api, askInline, avatar, badge, button, channels, chatLink, closeDialog, commands, compactNumber, currentPeriod, dayOffset, delta, dialog, dialogForm, empty, esc, fcfa, field, figures, financePresets, formError, formHtml, formObject, heading, hooks, icon, icons, initialPeriod, input, journalTypes, link, longDate, main, money, number, paymentField, phoneDisplay, pick, pretty, productName, productStatus, productVisual, queryPeriod, requestKey, searchText, sections, selectOptions, share, shortDate, showDialog, stat, state, stockAlerts, stockCost, table, td, titlebar, toast, weekday};
+export {activeProducts, api, askInline, avatar, badge, button, channels, chatLink, closeDialog, commands, compactNumber, currentPeriod, dayOffset, delta, dialog, dialogForm, empty, esc, fcfa, field, figures, financePresets, formError, formHtml, formObject, heading, hooks, icon, icons, initialPeriod, input, journalTypes, leadIcon, link, longDate, main, money, number, paged, paymentField, phone, phoneDisplay, pick, pretty, productName, productStatus, productVisual, queryPeriod, requestKey, row, rows, rowsByDay, searchText, sections, selectOptions, share, shortDate, showDialog, stat, state, stockAlerts, stockCost, table, td, titlebar, toast, weekday};

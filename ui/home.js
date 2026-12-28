@@ -61,7 +61,7 @@ const salesChart = () => columns(bucket(range === 30 ? series : lastDays(series,
 
 function trendPanel() {
   const shown = range === 30 ? series : lastDays(series, range);
-  return '<section class="panel trend">' + titlebar("Évolution des ventes", "",
+  return '<section class="panel trend">' + titlebar("Ventes", "",
     '<div class="segments small" role="group" aria-label="Période du graphique">' + [[7, "7 jours"], [30, "30 jours"]].map(([n, label]) =>
       '<button type="button" data-action="home-range" data-id="' + n + '" aria-pressed="' + (n === range) + '">' + label + '</button>').join("") + '</div>') +
     '<p class="big">' + esc(fcfa(shown.reduce((sum, p) => sum + p.total, 0))) + '</p>' + salesChart() + '</section>';
@@ -89,11 +89,24 @@ function salesPanel({sales}) {
       '<p class="quiet">Vos ventes apparaîtront ici.</p>') + '</section>';
 }
 
+// Premier lancement : trois étapes à la place de graphiques vides
+function firstSteps(view) {
+  const products = activeProducts(), stocked = products.some(p => p.stock);
+  const steps = [[products.length, "Ajoutez vos produits", "Nom, prix de vente et photo si vous en avez une.", "Ajouter un produit", "new-product"],
+    [stocked, "Enregistrez votre stock", "Un achat indique les quantités et le coût de chaque produit.", "Enregistrer un achat", "new-purchase"],
+    [view.top.length, "Faites votre première vente", "Touchez les produits, encaissez, envoyez le ticket.", "Vendre", "new-sale"]];
+  const next = steps.findIndex(([done]) => !done);
+  return '<section class="panel first-steps">' + titlebar("Bien démarrer", "Trois étapes pour ouvrir votre boutique") + '<ol>' + steps.map(([done, title, hint, label, action], i) =>
+    '<li class="' + (done ? "done" : i === next ? "next" : "") + '"><span class="step">' + (done ? icon("check") : i + 1) + '</span><div><strong>' + title + '</strong><p>' + hint + '</p>' +
+    (i === next ? button(label, action, {style: "primary"}) : "") + '</div></li>').join("") + '</ol></section>';
+}
+
 export function renderHome(view) {
   series = view.series;
+  const started = view.sales.length || view.month.count;
   return '<div class="home"><div class="home-top">' + dayPanel(view) + '<div class="home-side"><nav class="shortcuts" aria-label="Actions rapides">' +
     shortcut("Achat", "new-purchase", "stack") + shortcut("Dépense", "new-expense", "wallet") + shortcut("Produit", "new-product", "box") + shortcut("Cliente", "new-client", "people") + '</nav>' +
-    todo(view) + '</div></div><div class="home-grid">' + trendPanel() + monthPanel(view) + salesPanel(view) + topPanel(view) + '</div></div>';
+    (started ? todo(view) : "") + '</div></div>' + (started ? "" : firstSteps(view)) + '<div class="home-grid"' + (started ? "" : " hidden") + '>' + trendPanel() + monthPanel(view) + salesPanel(view) + topPanel(view) + '</div></div>';
 }
 
 commands["home-range"] = days => {
