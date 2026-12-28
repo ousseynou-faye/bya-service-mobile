@@ -1,97 +1,63 @@
-# Système de design — Bya Service Mobile
+# Système de design, Bya Service 3.0
 
-Ce document décrit l’identité visuelle et les composants de l’interface (version 2.13.0). Il sert de référence pour garder une interface cohérente lors des prochaines évolutions.
+Référence pour garder une interface cohérente lors des prochaines évolutions.
 
 ## 1. Principes
 
-| Principe | Application concrète |
+| Principe | Application |
 | --- | --- |
-| **Lisibilité d’abord** | Une seule famille de police sans empattement, chiffres tabulaires pour tous les montants, contrastes conformes WCAG AA. |
-| **Hiérarchie claire** | Chaque page suit le même ordre : en-tête de page → indicateurs → sélecteur de vue → panneaux. |
-| **Pensé pour le téléphone** | Cibles tactiles de 44 px minimum, champs en 16 px (pas de zoom iOS), dialogues en feuille glissée depuis le bas, barre de navigation flottante. |
-| **Cohérence par les jetons** | Toutes les couleurs, rayons et ombres passent par des variables CSS : le thème sombre ne redéfinit que ces jetons. |
-| **Sobriété hors connexion** | Aucune police ni image externe : la politique de sécurité (CSP `self`) et le cache hors connexion restent inchangés. |
+| **Vendre en quelques gestes** | La caisse montre les produits en images. On touche, on encaisse, le ticket part sur WhatsApp. |
+| **Le chiffre d’abord** | L’accueil commence par les ventes du jour, puis par ce qui demande une action. |
+| **Les produits font la couleur** | Chaque produit sans photo reçoit une illustration dont la forme suit la catégorie et la couleur suit l’ingrédient. Le reste de l’interface reste calme. |
+| **Pensé pour le téléphone** | Cibles de 44 px, champs en 16 px, fenêtres qui montent du bas, bouton Vendre au centre de la barre. |
+| **Autonome** | Police, images et code sont dans le dépôt. La politique de sécurité (CSP `self`) interdit tout chargement externe. |
 
 ## 2. Organisation des fichiers
 
 | Fichier | Rôle |
 | --- | --- |
-| `app/ui/styles.css` | Jetons de design et composants communs, organisés en 18 sections numérotées (sommaire en tête de fichier). |
-| `app/ui/home.css` | Tableau de bord : bandeau d’accueil, accès rapides, ventes du jour, graphique, listes. |
-| `app/ui/theme.css` | Thème sombre : redéfinition des jetons uniquement, plus quelques ajustements d’icônes. |
-| `app/ui/app.js` | Gabarits HTML générés (en-têtes de page, accueil, barre mobile). |
+| `app/ui/core.js` | État partagé, formats, composants HTML, fenêtres, notifications |
+| `app/ui/app.js` | Navigation, pages de gestion et formulaires |
+| `app/ui/home.js`, `sell.js`, `search.js` | Accueil, caisse tactile, recherche générale |
+| `app/ui/art.js`, `charts.js` | Illustrations des produits, histogramme des ventes |
+| `app/ui/styles.css` | Jetons, composants communs, téléphone, impression |
+| `app/ui/pages.css` | Styles propres à chaque page |
+| `app/ui/theme.css` | Thème sombre : seuls les jetons changent |
+| `app/src/insights.js` | Objectif, comparaisons, marges par produit, clientes, autonomie du stock |
+| `app/src/messages.js` | Messages WhatsApp : ticket, rappel de paiement, catalogue |
 
 ## 3. Couleurs
 
-### Marque
-
 | Jeton | Clair | Sombre | Usage |
 | --- | --- | --- | --- |
-| `--accent` | `#7a2d5e` | `#c4669a` | Couleur principale (prune). |
-| `--gradient-brand` | `#8a3468 → #b44f80` | `#a54680 → #cf6c9f` | Boutons principaux, icône active, totaux. |
-| `--accent-soft` | `#f7ecf4` | `#33213a` | Fonds d’accentuation légers. |
-| `--sidebar` | `#1f1527` | `#1a1220` | Menu latéral. |
-
-### Couleurs sémantiques
-
-| Rôle | Texte | Fond | Exemples |
-| --- | --- | --- | --- |
-| Succès | `--good-ink` | `--good-soft` | « Soldé », « Disponible », encaissements. |
-| Attention | `--warn-ink` | `--warn-soft` | « Stock bas », « À payer ». |
-| Danger | `--bad-ink` | `--bad-soft` | « Rupture », « Annulée », flux négatif. |
-| Information | `--violet-ink` | `--violet-soft` | Mouvements, contacts. |
-
-### Couleur par rubrique
-
-L’icône de l’en-tête de page prend la couleur de sa rubrique : prune (accueil, produits), vert (caisse, finances, dépenses), ambre (stock, réapprovisionnement), violet (contacts), ardoise (paramètres).
+| `--brand` | `#6d1f4c` | `#a93f76` | Action principale, sélection |
+| `--deep` | `#3a1530` | `#2e1026` | Menu, panneau du jour, notifications |
+| `--honey` | `#eaa92f` | `#eaa92f` | Accent unique : nouvelle vente, encaisser, objectif, compteur |
+| `--tint` | `#f6eaf1` | `#35202d` | Chiffre mis en avant dans un bandeau |
+| `--good` / `--warn` / `--bad` | vert, ambre, rouge | variantes claires | États, toujours accompagnés d’un mot |
 
 ## 4. Typographie
 
-- **Police** : `Inter`, `Segoe UI Variable`, `system-ui`… (police système, sans téléchargement).
-- **Échelle** : 11 px (étiquettes) · 12,5 px (aides) · 14 px (texte courant) · 17–18 px (titres de panneau) · 24–32 px (titres de page) · 30–50 px (nom de la boutique).
-- **Montants** : graisse 760, interlettrage négatif, `font-variant-numeric: tabular-nums`.
-- **Sur-titres** : majuscules, 11 px, interlettrage 0,1 em (« CATALOGUE », « GESTION »…).
+Figtree, police libre (licence OFL dans `app/assets/fonts/OFL.txt`), un seul fichier variable de 20 Ko. Texte courant en 15 px, aides en 13 px minimum, titres de page de 24 à 30 px, chiffre du jour de 44 à 72 px. Les colonnes de montants utilisent des chiffres de même largeur.
 
-## 5. Espacements, rayons et ombres
+## 5. Composants
 
-| Jeton | Valeur | Usage |
-| --- | --- | --- |
-| `--radius-sm` / `--radius-md` | 8 / 12 px | Champs, tuiles internes. |
-| `--radius` / `--radius-xl` | 16 / 22 px | Panneaux, cartes, en-têtes, dialogues. |
-| `--shadow-xs` → `--shadow-lg` | 4 niveaux | Du champ de saisie au dialogue. |
-| `--gutter` | 16–40 px (fluide) | Marges latérales de page. |
-| `--section-gap` | 20 px (16 px sur mobile) | Espace entre blocs. |
+| Composant | Classes |
+| --- | --- |
+| Boutons | `.btn` avec `.primary`, `.secondary`, `.subtle`, `.danger`, `.light`, `.text`, et `.small` ou `.large` |
+| Bandeau de chiffres | `.figures` > `.figure` (`.lead`, `.bad`), évolution avec `.delta` |
+| Choix exclusif | `.segments` (2 ou 3 options), `.chips` (liste), `.view-picker` (vues d’une page) |
+| Listes de montants | `.ledger`, `.shares` |
+| Tableaux | `table()` : fiches sur téléphone, sauf option `compact` |
+| Fenêtres | `showDialog()`, `dialogForm()`, confirmation intégrée avec `askInline()` |
 
-## 6. Composants
+## 6. Ajouter un ingrédient ou une forme de produit
 
-| Composant | Classes | Notes |
-| --- | --- | --- |
-| Boutons | `.btn.primary`, `.secondary`, `.subtle`, `.danger`, `.small` | Dégradé de marque pour l’action principale ; retour visuel à l’appui. |
-| En-tête de page | `.page-heading`, `.page-eyebrow`, `.section-symbol` | Sur-titre de rubrique, titre, description, actions. |
-| Indicateurs | `.stats`, `.stat`, `.stat-icon.{gold,green,violet,negative}` | Légère élévation au survol. |
-| Badges | `.badge.{good,warn,bad,info}` | Pastille de couleur devant le libellé. |
-| Sélecteur de vue | `.view-picker` | Contrôle segmenté (Journée / Tickets, Synthèse / Journal / Analyses…). |
-| Tableaux | `.table-wrap` | En-têtes fixes ; transformés en cartes sous 620 px. |
-| Formulaires | `.field`, `.form-grid`, `.form-footer` | Anneau de focus, flèche de liste personnalisée, pied de formulaire fixe dans les dialogues. |
-| Dialogues | `dialog`, `.dialog-head`, `.dialog-body` | Centrés sur ordinateur, en feuille glissée avec poignée sur mobile. |
-| Notifications | `.toast`, `.toast.error` | Icône de validation ou d’alerte, apparition animée. |
-| Catalogue | `.catalog-grid`, `.catalog-card` | Étiquette de catégorie, bloc prix/stock, actions. |
+Dans `app/ui/art.js`, `INGREDIENTS` associe des mots du nom à une couleur et `shapeOf()` choisit la forme. Une photo ajoutée dans la fiche remplace toujours l’illustration.
 
-## 7. Navigation
+## 7. Avant publication
 
-- **Ordinateur** : menu latéral fixe avec bouton « Nouvelle vente », groupes Boutique / Gestion, compteur d’alertes de stock et carte d’état « Mode hors connexion ».
-- **Mobile** : barre flottante à six entrées (Accueil, Caisse, **Vendre**, Produits, Clientes, Menu). Le bouton central ouvre directement une nouvelle vente. Le menu s’ouvre en tiroir latéral avec bouton de fermeture.
-- **Thème** : sur petit écran, le sélecteur devient une icône ; la liste native reste utilisable au toucher et au clavier.
-
-## 8. Accessibilité et mouvement
-
-- Lien d’évitement « Aller au contenu », contour de focus visible partout.
-- Animations courtes (≤ 0,3 s) désactivées si `prefers-reduced-motion: reduce`.
-- Impression : le ticket s’imprime sur fond blanc, sans menu ni boutons.
-
-## 9. Faire évoluer l’interface
-
-1. Utiliser les jetons existants plutôt que des couleurs en dur.
-2. Ajouter les nouveaux styles dans la section correspondante de `styles.css` (ou `home.css` pour l’accueil).
-3. Vérifier le rendu en clair et en sombre, sur téléphone (390 px) et sur ordinateur (1440 px).
-4. Incrémenter la version du cache dans `app/sw.js` (et `VERSION` dans `app/src/model.js`) avant publication.
+1. `node --test`
+2. Contrôler en clair et en sombre, à 360, 390 et 1440 px.
+3. Incrémenter la version dans `app/sw.js`, `app/src/model.js` et `package.json`.
+4. Ajouter tout nouveau fichier à la liste de `app/sw.js` (un test le vérifie pour `src/` et `ui/`).

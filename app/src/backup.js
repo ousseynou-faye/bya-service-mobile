@@ -13,6 +13,9 @@ export function backupData(raw) {
   require(raw?.format === "bya-service-mobile" && raw.data?.schema === 1);
   const {schema, settings, products, contacts, operations, movements, expenses} = raw.data;
   require(settings && string(settings.shop, 100) && settings.shop.trim() && string(settings.phone, 50) && string(settings.address, 200));
+  require((settings.goal === undefined || bounded(settings.goal, 0, 1_000_000_000)) &&
+    (settings.backup_at === undefined || isDay(settings.backup_at)) &&
+    (settings.backup_count === undefined || bounded(settings.backup_count, 0, Number.MAX_SAFE_INTEGER)));
   for (const list of [products, contacts, operations, movements, expenses]) {
     require(Array.isArray(list) && list.every(row => row && bounded(row.id, 1, 2_147_483_647)));
     require(new Set(list.map(row => row.id)).size === list.length);

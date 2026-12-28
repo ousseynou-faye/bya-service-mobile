@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {readFile} from "node:fs/promises";
+import {readdir, readFile} from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import {activateProduct, addExpense, addOperation, blank, cancelExpense, cancelSale, saveProduct, today} from "../app/src/model.js";
@@ -299,7 +299,10 @@ test("Le cache hors connexion couvre les fichiers et résout une publication en 
   let installing;
   handlers.get("install")({waitUntil: promise => { installing = promise; }});
   await installing;
-  assert.equal(cached.size, 19);
+  // Tout fichier de l’interface ou des règles métier doit être disponible hors connexion
+  for (const folder of ["src", "ui"]) {
+    for (const file of await readdir(new URL("../app/" + folder, import.meta.url))) assert.ok(cached.has(scope + folder + "/" + file), folder + "/" + file);
+  }
   assert.ok(cached.has(scope + "src/outreach.js"));
   let response;
   handlers.get("fetch")({request: {url: scope, method: "GET", mode: "navigate"}, respondWith: p => { response = p; }});

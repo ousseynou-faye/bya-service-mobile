@@ -30,7 +30,7 @@ export function bootstrap(state) {
     const balance = remaining(o);
     balances[o.contact_id] = (balances[o.contact_id] || 0) + balance;
     if (balance > 0 && o.credit.due && o.credit.due <= day) {
-      expected.push({id: o.id, name: names.get(o.contact_id) || o.contact_name,
+      expected.push({id: o.id, contact_id: o.contact_id, name: names.get(o.contact_id) || o.contact_name,
         number: number("sale", o.id), due: o.credit.due, balance});
     }
   }
