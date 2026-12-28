@@ -1,77 +1,15 @@
-/* ==========================================================================
-   Bya Service — Thème sombre
-   Activé par theme.js via <html data-theme="dark"> (choix manuel ou système).
-   Seuls les jetons changent : les composants s’adaptent automatiquement.
-   ========================================================================== */
+/* Thème sombre : seuls les jetons changent (activé par theme.js, jamais à l’impression) */
 @media screen {
-  :root[data-theme="dark"] {
+  :root[data-theme=dark] {
     color-scheme: dark;
-
-    /* Surfaces et texte */
-    --canvas: #120d17;
-    --surface: #1b1521;
-    --raised: #221a29;
-    --sunken: #161019;
-    --ink: #f6eef8;
-    --ink-soft: #ddd0e2;
-    --muted: #ad9fb5;
-    --border: #2f2537;
-    --border-strong: #3f3249;
-    --field-border: #4a3c55;
-
-    /* Marque */
-    --accent: #c4669a;
-    --accent-hover: #d27aab;
-    --accent-2: #e08bb5;
-    --accent-ink: #f1b3d3;
-    --accent-soft: #33213a;
-    --accent-line: #4c3052;
-    --gradient-brand: linear-gradient(135deg, #a54680 0%, #cf6c9f 100%);
-
-    /* Couleurs sémantiques */
-    --violet-ink: #c9bcff;
-    --violet-soft: #2a2546;
-    --good-ink: #8fe0bd;
-    --good-soft: #17332b;
-    --warn-ink: #f2cd8a;
-    --warn-soft: #3a2c18;
-    --bad-ink: #f6a3ba;
-    --bad-soft: #3f1f2c;
-    --focus: #e7a6c8;
-
-    /* Menu latéral */
-    --sidebar: #1a1220;
-    --sidebar-end: #0f0a13;
-    --sidebar-active: #ffffff12;
-
-    /* Ombres plus marquées sur fond sombre */
-    --shadow-xs: 0 1px 2px #00000040;
-    --shadow: 0 1px 2px #00000050, 0 6px 18px #00000030;
-    --shadow-md: 0 4px 10px #00000050, 0 16px 34px #00000040;
-    --shadow-lg: 0 28px 70px #000000a0, 0 0 0 1px #ffffff0a;
-    --ring: 0 0 0 3px #e7a6c833;
-    --backdrop: #07040acc;
-
-    /* Accueil */
-    --cover-paper: #2a1c29;
-    --cover-ink: #fff3ec;
-    --cover-muted: #e0c6d3;
-    --chart-fill: #6d4565;
-    --chart-today: #e48cba;
-    --chart-empty: #2d2433;
+    --canvas: #160e14; --surface: #21161e; --raised: #2e212a; --ink: #f7eef3; --ink-2: #d6c4ce; --muted: #b19da9;
+    --line: #35262f; --line-2: #4d3a45;
+    --brand: #a93f76; --brand-2: #bd5188; --brand-ink: #f2a9ca; --tint: #35202d;
+    --deep: #2e1026; --deep-2: #4a1f3e;
+    --good: #8bd8ab; --good-bg: #173426; --warn: #f3c776; --warn-bg: #3b2b12; --bad: #ff9fac; --bad-bg: #431c25;
+    --bar: #6f4259; --bar-top: #e58cb6; --focus: #f08fbd; --float: 0 18px 50px #000a;
   }
-
-  :root[data-theme="dark"] .empty::before {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f1b3d3' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 9v9M3 8l9 5 9-5'/%3E%3C/svg%3E");
-  }
-  :root[data-theme="dark"] .field select, :root[data-theme="dark"] .entry select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ad9fb5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  }
-  :root[data-theme="dark"] .ticket-preview { background: linear-gradient(135deg, var(--accent-soft), var(--sunken)); }
-  :root[data-theme="dark"] .btn.primary { box-shadow: 0 6px 18px #c4669a33, inset 0 1px 0 #ffffff26; }
-  :root[data-theme="dark"] .toast:not(.error) { background: #2a1f31; box-shadow: 0 16px 40px #000000a0, 0 0 0 1px #ffffff14; }
-  :root[data-theme="dark"] .mobile-nav .fab .icon { box-shadow: 0 10px 22px #00000080, 0 0 0 4px var(--canvas); }
-  :root[data-theme="dark"] .home-stats .stats > .stat:first-child {
-    background: radial-gradient(120% 120% at 100% 0%, #cf6c9f40, transparent 55%), linear-gradient(145deg, #45203d, #24121f);
-  }
+  :root[data-theme=dark] :is(.art, .product-photo) { filter: brightness(.86); }
+  :root[data-theme=dark] .toast.error { background: #c0384f; }
+  :root[data-theme=dark] .btn.danger:hover { color: #21161e; }
 }

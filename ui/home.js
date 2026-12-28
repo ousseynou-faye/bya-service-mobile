@@ -1,0 +1,103 @@
+// Accueil : le résultat du jour, ce qui demande une action, puis les tendances.
+import {activeProducts, badge, button, commands, esc, fcfa, icon, link, main, number, productVisual,
+  shortDate, state, stockAlerts, stockCost, titlebar} from "./core.js";
+import {bucket, columns, lastDays} from "./charts.js";
+import {stockTotals} from "../src/reports.js";
+
+let range = 30, series = [];
+const today = new Intl.DateTimeFormat("fr-SN", {weekday: "long", day: "numeric", month: "long", timeZone: "UTC"});
+const weekdayName = new Intl.DateTimeFormat("fr-SN", {weekday: "long", timeZone: "UTC"});
+const plural = (n, one, many) => number.format(n) + " " + (n > 1 ? many : one);
+
+function dayPanel(view) {
+  const {revenue, collected, margin, count, previous} = view.today;
+  const day = new Date(state.data.today);
+  const comparison = previous ? '<p class="day-compare">' + esc(weekdayName.format(day)) + ' dernier, journée entière : ' + esc(fcfa(previous)) + '</p>' : "";
+  return '<section class="day" aria-labelledby="day-title"><div class="day-main"><p class="day-date">' + esc(today.format(day)) + '</p>' +
+    '<h1 id="day-title">Ventes du jour</h1><p class="day-total">' + esc(number.format(revenue)) + ' <span>FCFA</span></p>' + comparison +
+    '<dl class="day-details"><div><dt>Tickets</dt><dd>' + number.format(count) + '</dd></div><div><dt>Encaissé</dt><dd>' + esc(fcfa(collected)) +
+    '</dd></div><div><dt>Marge</dt><dd>' + esc(fcfa(margin)) + '</dd></div></dl>' +
+    '<a class="btn light large" href="#sell">' + icon("cart") + 'Nouvelle vente</a></div><div class="day-photo" aria-hidden="true"></div></section>';
+}
+
+function shortcut(label, action, symbol) {
+  return '<button type="button" data-action="' + action + '">' + icon(symbol) + '<span>' + esc(label) + '</span></button>';
+}
+
+// Liste d’actions : seules les lignes utiles s’affichent
+function todo(view) {
+  const rows = [], {expected, backup} = state.data, alerts = stockAlerts();
+  const row = (tone, symbol, title, hint, action) => rows.push('<li class="' + tone + '"><button type="button" data-action="' + action + '">' + icon(symbol) +
+    '<span><strong>' + esc(title) + '</strong><small>' + esc(hint) + '</small></span>' + icon("arrow") + '</button></li>');
+  if (!activeProducts().length) row("info", "box", "Ajouter le premier produit", "Le catalogue est vide", "new-product");
+  if (!view.session) row("info", "wallet", "Ouvrir la caisse", "Indiquez les espèces du matin", "drawer-open-today");
+  if (expected.length) row("bad", "clock", fcfa(expected.reduce((sum, s) => sum + s.balance, 0)) + " à recevoir",
+    plural(expected.length, "paiement arrivé à échéance", "paiements arrivés à échéance"), "expected-payments");
+  if (alerts.length) {
+    const out = alerts.filter(p => !p.stock).length;
+    row("warn", "alert", plural(alerts.length, "produit à commander", "produits à commander"), out ? plural(out, "rupture", "ruptures") + " de stock" : "Stock sous le seuil d’alerte", "open-replenish");
+  }
+  if (backup.pending >= 10 && (backup.days === null || backup.days >= 7)) row("warn", "shield", "Sauvegarder la boutique",
+    backup.days === null ? "Aucune copie pour le moment" : "Dernière copie il y a " + number.format(backup.days) + " jours", "backup");
+  return '<section class="panel todo">' + titlebar("À faire") + (rows.length ? '<ul>' + rows.join("") + '</ul>' :
+    '<p class="todo-done">' + icon("check") + 'Tout est à jour.</p>') + '</section>';
+}
+
+function monthPanel({month}) {
+  const {units, cost, retail} = stockTotals(state.data.products);
+  const reached = month.goal && !month.left;
+  const goal = month.goal ? '<div class="goal"><p><strong>' + Math.round(month.revenue / month.goal * 100) + ' %</strong> de l’objectif de ' + esc(fcfa(month.goal)) + '</p>' +
+      '<span class="track"><i data-w="' + Math.min(100, month.revenue / month.goal * 100).toFixed(1) + '"></i></span><small>' + esc(reached ? "Objectif atteint, bravo !" :
+        "Il reste " + fcfa(month.left) + ", soit " + fcfa(Math.ceil(month.left / month.days_left)) + " par jour") + '</small></div>' :
+    '<p class="goal-none">' + button("Fixer un objectif mensuel", "set-goal", {icon: "target", small: true}) + '</p>';
+  const item = (label, value) => '<div><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>';
+  return '<section class="panel month">' + titlebar("Ce mois", "", link("Finances", "#reports", "subtle small", "")) +
+    '<p class="big">' + esc(fcfa(month.revenue)) + '</p>' + goal + '<dl class="ledger">' + item("Marge sur les ventes", fcfa(month.margin)) + item("Dépenses", fcfa(month.expenses)) +
+    item("Résultat estimé", fcfa(month.result)) + '</dl><h3>Stock en boutique</h3><dl class="ledger">' + item("Articles", number.format(units)) +
+    item("Valeur d’achat", stockCost(cost)) + item("Valeur de vente", fcfa(retail)) + '</dl></section>';
+}
+
+const salesChart = () => columns(bucket(range === 30 ? series : lastDays(series, range)), "Ventes par jour en FCFA");
+
+function trendPanel() {
+  const shown = range === 30 ? series : lastDays(series, range);
+  return '<section class="panel trend">' + titlebar("Évolution des ventes", "",
+    '<div class="segments small" role="group" aria-label="Période du graphique">' + [[7, "7 jours"], [30, "30 jours"]].map(([n, label]) =>
+      '<button type="button" data-action="home-range" data-id="' + n + '" aria-pressed="' + (n === range) + '">' + label + '</button>').join("") + '</div>') +
+    '<p class="big">' + esc(fcfa(shown.reduce((sum, p) => sum + p.total, 0))) + '</p>' + salesChart() + '</section>';
+}
+
+function topPanel({top}) {
+  if (!top.length) return "";
+  const products = new Map(state.data.products.map(p => [p.id, p]));
+  return '<section class="panel">' + titlebar("Ce qui part le mieux", "Sur 30 jours") + '<ol class="top-list">' + top.map(row => {
+    const p = products.get(row.product_id);
+    return '<li><button type="button" data-action="product-history" data-id="' + p.id + '">' + productVisual(p) + '<span><strong>' + esc(p.name) + '</strong><small>' +
+      esc(p.stock ? number.format(p.stock) + " en stock" : "Rupture") + '</small></span><b>' + number.format(row.quantity) + '<small> vendus</small></b></button></li>';
+  }).join("") + '</ol></section>';
+}
+
+export function saleStatus(sale) {
+  return sale.canceled_at ? badge("Annulée", "bad") : sale.balance ? badge("Reste " + fcfa(sale.balance), "warn") : badge("Payé", "good");
+}
+
+function salesPanel({sales}) {
+  return '<section class="panel">' + titlebar("Dernières ventes", "", button("Tous les tickets", "home-tickets", {style: "subtle", small: true})) +
+    (sales.length ? '<ul class="sale-list">' + sales.map(sale => '<li><button type="button" data-action="detail" data-id="' + sale.id + '"><span><strong>' +
+      esc(sale.contact_name || "Cliente de passage") + '</strong><small>' + esc(sale.number + ", " + (sale.day === state.data.today ? "aujourd’hui" : shortDate.format(new Date(sale.day))) + ", " + sale.method) +
+      '</small></span><span class="sale-amount"><b>' + esc(fcfa(sale.total)) + '</b>' + saleStatus(sale) + '</span></button></li>').join("") + '</ul>' :
+      '<p class="quiet">Vos ventes apparaîtront ici.</p>') + '</section>';
+}
+
+export function renderHome(view) {
+  series = view.series;
+  return '<div class="home"><div class="home-top">' + dayPanel(view) + '<div class="home-side"><nav class="shortcuts" aria-label="Actions rapides">' +
+    shortcut("Achat", "new-purchase", "stack") + shortcut("Dépense", "new-expense", "wallet") + shortcut("Produit", "new-product", "box") + shortcut("Cliente", "new-client", "people") + '</nav>' +
+    todo(view) + '</div></div><div class="home-grid">' + trendPanel() + monthPanel(view) + salesPanel(view) + topPanel(view) + '</div></div>';
+}
+
+commands["home-range"] = days => {
+  range = days;
+  main.querySelector(".trend").outerHTML = trendPanel();
+  main.querySelector('.trend [aria-pressed="true"]').focus();
+};

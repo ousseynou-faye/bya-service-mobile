@@ -4,12 +4,15 @@ import {bootstrap, clientSummary, movements, productHistory, replenishment, repo
 import {backupData, backupFile} from "./backup.js";
 import {changeDrawer, drawer} from "./drawer.js";
 import {restoreState, transact} from "./storage.js";
+import {home, insights, markBackup, overview} from "./insights.js";
 import {confirmOffer, prepareOffer, recordOffer} from "./outreach.js";
 
 function read(state, url) {
   const {pathname, searchParams} = url;
   if (pathname === "/api/drawer") return drawer(state, searchParams.get("day") || today());
-  if (pathname === "/api/bootstrap") return bootstrap(state);
+  if (pathname === "/api/bootstrap") return {...bootstrap(state), ...overview(state)};
+  if (pathname === "/api/home") return home(state);
+  if (pathname === "/api/insights") return insights(state, searchParams.get("start"), searchParams.get("end"));
   if (pathname === "/api/client-summary") return clientSummary(state, Number(searchParams.get("id")));
   if (pathname === "/api/client-credit") {
     const id = Number(searchParams.get("id"));
@@ -38,6 +41,7 @@ function write(state, pathname, data) {
     case "drawer": return changeDrawer(state, key, data);
     case "products": return action === "active" ? activateProduct(state, data, id) : saveProduct(state, data, id);
     case "contacts": return saveContact(state, data, id);
+    case "backup-done": return markBackup(state);
     case "settings": return saveSettings(state, data);
     case "expenses": return action === "cancel" ? cancelExpense(state, id) : addExpense(state, data);
     case "operations":
@@ -68,6 +72,12 @@ function csvCell(value) {
 }
 
 const csv = rows => "\ufeff" + rows.map(row => row.map(csvCell).join(";")).join("\r\n");
+
+// Copie complète sous forme de fichier, utilisée par le partage du téléphone (WhatsApp, Drive, e-mail…)
+export async function backupAsFile() {
+  const content = await transact(false, backupFile);
+  return new File([content], `bya-sauvegarde-${today()}.json`, {type: "application/json"});
+}
 
 export async function download(path) {
   const url = new URL(path, location.origin);
@@ -113,4 +123,5 @@ export async function download(path) {
   anchor.click();
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(uri), 30_000);
+  if (url.pathname === "/api/backup") await transact(true, state => markBackup(state));
 }

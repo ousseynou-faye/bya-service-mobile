@@ -7,10 +7,60 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "theme_color": "#1f1527",
-  "background_color": "#f6f4f8",
+  "theme_color": "#3a1530",
+  "background_color": "#3a1530",
   "icons": [
-    {"src":"./assets/icon-192.png", "sizes":"192x192", "type":"image/png", "purpose":"any maskable"},
-    {"src":"./assets/icon-512.png", "sizes":"512x512", "type":"image/png", "purpose":"any maskable"}
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "shortcuts": [
+    {
+      "name": "Nouvelle vente",
+      "short_name": "Vendre",
+      "url": "./#sell",
+      "icons": [
+        {
+          "src": "./assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Produits",
+      "url": "./#products",
+      "icons": [
+        {
+          "src": "./assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Finances",
+      "url": "./#reports",
+      "icons": [
+        {
+          "src": "./assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

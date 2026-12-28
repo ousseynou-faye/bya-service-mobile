@@ -1,367 +1,62 @@
-"use strict";
+// Bya Service : pages de gestion, formulaires et navigation.
 import {remaining, salePayments} from "../src/model.js";
 import {whatsappNumber} from "../src/outreach.js";
+import {catalogMessage, reminderMessage, ticketMessage, whatsappLink} from "../src/messages.js";
 import {stockLevel, stockTotals} from "../src/reports.js";
+import {bucket, columns} from "./charts.js";
+import {renderHome, saleStatus} from "./home.js";
+import {renderSell} from "./sell.js";
+import "./search.js";
+import {activeProducts, api, askInline, avatar, badge, button, channels, chatLink, closeDialog, commands, currentPeriod, dayOffset, delta, dialog, dialogForm, empty, esc, fcfa, field, figures, financePresets, formError, formHtml, formObject, heading, hooks, icon, initialPeriod, input, journalTypes, link, main, number, paymentField, phoneDisplay, pick, pretty, productName, productStatus, productVisual, queryPeriod, requestKey, searchText, sections, share, shortDate, showDialog, stat, state, stockAlerts, stockCost, table, td, titlebar, toast} from "./core.js";
 
-const icons = {
-  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
-  cart: '<path d="M2 4h3l2.4 11h11.7l2-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>',
-  box: '<path d="m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 9v9M3 8l9 5 9-5M7.5 5.5l9 5"/>',
-  stack: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
-  people: '<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 1 1 12 0v2M17 4a3 3 0 0 1 0 6m1 4a5 5 0 0 1 3 4v2"/>',
-  trend: '<path d="M3 3v18h18M7 15l4-4 3 3 6-7m-4 0h4v4"/>',
-  wallet: '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M21 10h-6a2.5 2.5 0 0 0 0 5h6m-5-2.5h.01M4 5l14-2"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M10 3h4l.5 2.2 1.6.9 2.2-.7 2 3.5-1.7 1.5v1.9l1.7 1.5-2 3.5-2.2-.7-1.6.9-.5 2.2h-4l-.5-2.2-1.6-.9-2.2.7-2-3.5 1.7-1.5v-1.9L3.7 9l2-3.5 2.2.7 1.6-.9.5-2.3Z"/>',
-  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v5m10-5v5M3 10h18"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
-  receipt: '<path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2V3Zm4 7h6m-6 4h6"/>',
-  alert: '<path d="M10.4 4.3 3 17.2A1.8 1.8 0 0 0 4.6 20h14.8a1.8 1.8 0 0 0 1.6-2.8L13.6 4.3a1.8 1.8 0 0 0-3.2 0ZM12 9v4m0 3h.01"/>',
-  leaf: '<path d="M20 4c-8-1-16 2-16 9a6 6 0 0 0 6 6c7 0 10-8 10-15ZM4 21l10-10"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  download: '<path d="M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4"/>',
-  close: '<path d="m6 6 12 12m0-12L6 18"/>',
-  print: '<path d="M7 8V3h10v5m-10 9H3V9h18v8h-4m-10-3h10v7H7v-7Z"/>'
-};
-
-// Rubriques : [titre, icône, groupe affiché au-dessus du titre de page]
-const sections = {
-  dashboard: ["Vue d’ensemble", "grid", "Boutique"], cash: ["Caisse", "cart", "Boutique"],
-  products: ["Produits", "box", "Catalogue"], stock: ["Achats et stock", "stack", "Catalogue"],
-  replenish: ["À réapprovisionner", "alert", "Catalogue"],
-  contacts: ["Contacts", "people", "Relation client"], expenses: ["Dépenses", "wallet", "Gestion"],
-  reports: ["Finances", "trend", "Gestion"], settings: ["Paramètres", "gear", "Configuration"]
-};
-
-const state = {
-  page: "dashboard", view: 0, data: null, periods: {},
-  productQuery: "", category: "", productStatus: "active",
-  ticketQuery: "", cashSales: [],
-  stockFilter: "", contactKind: "client", contactQuery: "", withBalance: false, replenishment: [],
-  inventoryQuery: "", inventoryLevel: "",
-  finance: {kind: "", status: "", report: null, preset: "month"}
-};
-
-const main = document.getElementById("main");
-const dialog = document.getElementById("dialog");
 const menuControls = [document.getElementById("toggle-menu"), document.getElementById("mobile-menu")];
-const money = new Intl.NumberFormat("fr-SN", {maximumFractionDigits: 2});
-const number = new Intl.NumberFormat("fr-SN");
-const longDate = new Intl.DateTimeFormat("fr-SN", {day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});
-const shortDate = new Intl.DateTimeFormat("fr-SN", {day: "2-digit", month: "short", timeZone: "UTC"});
-const weekday = new Intl.DateTimeFormat("fr-SN", {weekday: "short", timeZone: "UTC"});
-const compactNumber = new Intl.NumberFormat("fr-SN", {notation: "compact", maximumFractionDigits: 1});
-const channels = {sale: "Vente", purchase: "Achat", adjust: "Ajustement", return: "Retour", correction: "Correction de vente"};
-const journalTypes = {sale: "Vente", purchase: "Achat", expense: "Dépense", withdrawal: "Retrait", settlement: "Règlement", refund: "Remboursement"};
-const financePresets = {today: "Aujourd’hui", month: "Ce mois", previous: "Mois précédent"};
-let toastTimer;
+
 let menuTrigger = menuControls[0];
 
-function icon(name) {
-  return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' + icons[name] + '</svg>';
-}
-
-function esc(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  })[char]);
-}
-
-function fcfa(value) { return money.format(value) + " FCFA"; }
-function stockCost(cents) {
-  const fraction = String(cents % 100n).padStart(2, "0").replace(/0+$/, "");
-  return number.format(cents / 100n) + (fraction ? "," + fraction : "") + " FCFA";
-}
-function pretty(day) { return longDate.format(new Date(day + "T00:00:00Z")); }
-function dayOffset(day, offset) {
-  const date = new Date(day + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + offset);
-  return date.toISOString().slice(0, 10);
-}
-
-function requestKey() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function button(label, action, options = {}) {
-  const style = options.style || "secondary";
-  return '<button type="button" class="btn ' + style + (options.small ? " small" : "") +
-    '" data-action="' + esc(action) + '"' + (options.id == null ? "" : ' data-id="' + esc(options.id) + '"') +
-    (options.pressed == null ? "" : ' aria-pressed="' + options.pressed + '"') +
-    '>' + (options.icon ? icon(options.icon) : "") + esc(label) + '</button>';
-}
-
-function link(label, href, style = "subtle", symbol = "arrow") {
-  if (href.startsWith("/api/")) {
-    return '<button type="button" class="btn ' + style + '" data-download="' + esc(href) + '">' +
-      (symbol ? icon(symbol) : "") + esc(label) + '</button>';
-  }
-  return '<a class="btn ' + style + '" href="' + esc(href) + '">' + esc(label) +
-    (symbol ? icon(symbol) : "") + '</a>';
-}
-
-function badge(label, tone = "") {
-  return '<span class="badge ' + tone + '">' + esc(label) + '</span>';
-}
-
-function empty(title, description = "") {
-  return '<div class="empty"><p><strong>' + esc(title) + '</strong></p>' +
-    (description ? '<p>' + esc(description) + '</p>' : '') + '</div>';
-}
-
-function heading(title, description, action = "") {
-  return '<div class="page-heading"><div class="page-intro"><span class="section-symbol">' +
-    icon(sections[state.page][1]) + '</span><div><span class="page-eyebrow">' + esc(sections[state.page][2]) +
-    '</span><h1>' + esc(title) + '</h1><p>' +
-    esc(description) + '</p></div></div>' + (action ? '<div class="actions">' + action + '</div>' : '') + '</div>';
-}
-
-function titlebar(title, description = "", action = "") {
-  return '<div class="section-heading"><div><h2>' + esc(title) + '</h2>' +
-    (description ? '<p>' + esc(description) + '</p>' : '') + '</div>' + action + '</div>';
-}
-
-// Tableau accessible. Les en-têtes des colonnes chiffrées sont alignés à droite.
-// Les tableaux courts (3 colonnes au plus, sans actions) restent des tableaux sur mobile ;
-// les autres deviennent des cartes. options.compact force le mode tableau, options.className ajoute une classe.
-function table(headers, items, render, emptyMessage, emptyHint = "", options = {}) {
-  if (!items.length) return empty(emptyMessage, emptyHint);
-  const rows = items.map(item => {
-    let column = 0;
-    return render(item).replace(/<td(?=[ >])/g, () => '<td role="cell" data-label="' + esc(headers[column++]) + '"');
-  });
-  const numeric = (rows[0].match(/<td[^>]*>/g) || []).map(tag => /class="[^"]*numeric/.test(tag));
-  const compact = options.compact ?? (headers.length <= 3 && !headers.includes("Actions"));
-  return '<div class="table-wrap' + (compact ? " compact" : "") + (options.className ? " " + options.className : "") +
-    '" tabindex="0" role="region" aria-label="Tableau"><table role="table"><thead role="rowgroup"><tr role="row">' +
-    headers.map((label, i) => '<th role="columnheader" scope="col"' + (numeric[i] ? ' class="numeric"' : '') + '>' + esc(label) + '</th>').join("") +
-    '</tr></thead><tbody role="rowgroup">' + rows.map(cells => '<tr role="row">' + cells + '</tr>').join("") +
-    '</tbody></table></div>';
-}
-
-// Initiales d’un contact, affichées dans une pastille colorée (couleur stable selon le nom)
-function avatar(name) {
-  const initials = String(name || "?").trim().split(/\s+/).slice(0, 2).map(word => word[0] || "").join("").toLocaleUpperCase("fr");
-  const tone = [...String(name)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 5;
-  return '<span class="avatar tone-' + tone + '" aria-hidden="true">' + esc(initials || "?") + '</span>';
-}
-
-// Barre de répartition (part d’un montant dans un total), sans style en ligne pour respecter la CSP
-function share(value, total, tone = "") {
-  const max = Math.max(1, Number(total) || 0);
-  const percent = Math.round(Math.max(0, value) / max * 100);
-  return '<span class="share ' + tone + '"><progress max="' + max + '" value="' + Math.max(0, Math.min(value, max)) +
-    '" aria-hidden="true"></progress><small>' + percent + ' %</small></span>';
-}
-
-const td = (html, cls = "") => '<td' + (cls ? ' class="' + cls + '"' : '') +
-  '><div class="cell-value">' + html + '</div></td>';
-
-function stat(label, value, blurb, symbol, tint = "") {
-  return '<article class="stat"><div class="stat-top"><span>' + esc(label) +
-    '</span><span class="stat-icon ' + tint + '">' + icon(symbol) + '</span></div><strong>' +
-    esc(value) + '</strong><small>' + esc(blurb) + '</small></article>';
-}
-
-function selectOptions(options, current) {
-  return options.map(([key, label]) => '<option value="' + esc(key) + '"' +
-    (String(key) === String(current) ? " selected" : "") + '>' + esc(label) + '</option>').join("");
-}
-
-function field(label, input, full = false) {
-  return '<label class="field' + (full ? " full" : "") + '"><span>' + esc(label) + '</span>' + input + '</label>';
-}
-
-function input(name, value, extra = "") {
-  return '<input name="' + name + '" value="' + esc(value ?? "") + '" ' + extra + '>';
-}
-
-function pick(name, options, value, extra = "") {
-  return '<select name="' + name + '" ' + extra + '>' + selectOptions(options, value) + '</select>';
-}
-
-function toast(message, error = false) {
-  const banner = document.getElementById("toast");
-  banner.textContent = message;
-  banner.classList.toggle("error", error);
-  banner.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { banner.hidden = true; }, 4200);
-}
-
-function api(url, data) {
-  return window.byaLocal.request(url, data);
-}
-
-const activeProducts = () => state.data.products.filter(p => p.active);
-const stockAlerts = () => activeProducts().filter(p => p.stock <= p.threshold)
-  .sort((a, b) => a.stock - b.stock || a.name.localeCompare(b.name, "fr"));
-const initialPeriod = () => ({start: state.data.today.slice(0, 8) + "01", end: state.data.today});
-const currentPeriod = key => state.periods[key] || initialPeriod();
-const queryPeriod = period => new URLSearchParams(period).toString();
-
 function navLink(key, count) {
-  const current = key === state.page || (key === "reports" && state.page === "expenses");
-  return '<a class="nav-link" href="#' + key + '"' + (current ? ' aria-current="page"' : '') +
+  return '<a class="nav-link" href="#' + key + '"' + (key === state.page ? ' aria-current="page"' : '') +
     '>' + icon(sections[key][1]) + '<span>' + sections[key][0] + '</span>' +
     (count ? '<span class="nav-count" title="' + count + ' produit(s) à surveiller">' + count + '</span>' : '') + '</a>';
 }
 
 function navigation() {
   const count = stockAlerts().length;
-  document.getElementById("navigation").innerHTML =
-    '<div class="nav-group"><p>Boutique</p>' + ["dashboard", "cash", "products", "stock", "replenish"]
-      .map(key => navLink(key, key === "replenish" ? count : 0)).join("") + '</div>' +
-    '<div class="nav-group"><p>Gestion</p>' + navLink("reports") + navLink("contacts") + '</div>';
+  document.getElementById("navigation").innerHTML = ["dashboard", "sell", "cash", "products", "stock", "replenish"]
+    .map(key => navLink(key, key === "replenish" ? count : 0)).join("") + '<hr>' + ["reports", "expenses", "contacts"].map(key => navLink(key)).join("");
   document.getElementById("settings-link").innerHTML = navLink("settings");
-  const mobileLink = ([page, label]) => '<a href="#' + page + '"' + (page === state.page ? ' aria-current="page"' : '') + '>' +
+  const mobileLink = ([page, label, cls = ""]) => '<a href="#' + page + '"' + (cls ? ' class="' + cls + '"' : '') + (page === state.page ? ' aria-current="page"' : '') + '>' +
     icon(sections[page][1]) + '<span>' + label + '</span></a>';
-  // Barre du bas : deux accès, le bouton central « Vendre », deux accès (le bouton Menu suit dans index.html)
-  document.getElementById("mobile-pages").innerHTML = [["dashboard", "Accueil"], ["cash", "Caisse"]].map(mobileLink).join("") +
-    '<button type="button" class="fab" data-action="new-sale">' + icon("plus") + '<span>Vendre</span></button>' +
-    [["products", "Produits"], ["contacts", "Clientes"]].map(mobileLink).join("");
+  // Barre du bas : quatre accès, le bouton Menu suit dans index.html
+  document.getElementById("mobile-pages").innerHTML = [["dashboard", "Accueil"], ["products", "Produits"], ["sell", "Vendre", "main-link"], ["cash", "Caisse"]].map(mobileLink).join("");
   document.getElementById("brand-name").textContent = state.data.settings.shop;
   document.getElementById("top-shop").textContent = state.data.settings.shop;
-  document.getElementById("today").innerHTML = icon("calendar") + esc(pretty(state.data.today));
   document.getElementById("section-title").textContent = sections[state.page][0];
-  document.getElementById("demo-mark").hidden = !state.data.demo;
-  document.getElementById("local-mode").textContent = "Données sur cet appareil";
-  document.getElementById("footer").textContent = state.data.settings.shop + " · Version " + state.data.version;
-  document.title = sections[state.page][0] + " — " + state.data.settings.shop;
+  document.getElementById("version").textContent = "Version " + state.data.version;
+  document.title = sections[state.page][0] + ", " + state.data.settings.shop;
 }
 
-function dashboardChart(report) {
-  const max = Math.max(...report.series.map(p => p.total));
-  if (!max) return dashboardEmpty("trend", "Aucune vente sur la période", "Les ventes validées apparaîtront ici.");
-  const unit = 10 ** Math.floor(Math.log10(max / 3));
-  const scale = Math.ceil(max / (unit * 3)) * unit * 3;
-  const columns = report.series.map(point => {
-    const date = new Date(point.day);
-    const today = point.day === state.data.today;
-    const height = point.total ? Math.max(2, point.total / scale * 120) : 2;
-    const label = esc(pretty(point.day) + " · " + fcfa(point.total));
-    return '<li><button type="button" class="chart-column" data-chart-day aria-pressed="' + today +
-      '" aria-label="' + label + '">' +
-      '<svg viewBox="0 0 40 120" preserveAspectRatio="none" aria-hidden="true">' +
-      '<title>' + esc(shortDate.format(date) + " · " + fcfa(point.total)) + '</title>' +
-      '<rect class="' + (point.total ? "has-sales" : "no-sales") + '" x="2" y="' +
-      (120 - height) + '" width="36" height="' + height + '" rx="4"/></svg>' +
-      '<span aria-hidden="true">' + esc(weekday.format(date).replace(".", "")) + '</span></button></li>';
-  }).join("");
-  const axis = [scale, scale * 2 / 3, scale / 3, 0].map(n => '<span>' + esc(compactNumber.format(n)) + '</span>').join("");
-  return '<div class="sales-chart"><div class="chart-scale" aria-hidden="true">' + axis +
-    '</div><ol class="chart-columns" aria-label="Chiffre d’affaires en FCFA par jour">' + columns + '</ol></div>' +
-    '<p class="chart-reading" aria-live="polite">' + esc(pretty(state.data.today) + " · " + fcfa(report.series.at(-1).total)) + '</p>';
-}
-
+// Tickets : tableau sur ordinateur, cartes sur téléphone
 function recentSales(items) {
-  return table(["Ticket", "Date", "Client", "Paiement", "Montant", "Statut", "Actions"], items, sale =>
+  return table(["Ticket", "Date", "Cliente", "Paiement", "Montant", "Statut", "Actions"], items, sale =>
     td("<strong>" + esc(sale.number) + "</strong>") + td(esc(pretty(sale.day))) +
-    td(esc(sale.contact_name || "Client comptoir"), "wrap-cell") + td(esc(sale.method)) +
-    td("<strong>" + esc(fcfa(sale.total)) + "</strong>", "numeric") +
-    td(sale.canceled_at ? badge("Annulée", "bad") : sale.balance ? badge("À payer · " + fcfa(sale.balance), "warn") : badge("Soldé", "good")) +
-    td(button("Voir le ticket", "detail", {id: sale.id, small: true, style: "subtle"}) +
-      (sale.canceled_at ? "" : button("Modifier", "edit-sale", {id:sale.id, small:true}))),
+    td(esc(sale.contact_name || "Cliente de passage"), "wrap-cell") + td(esc(sale.method)) +
+    td("<strong>" + esc(fcfa(sale.total)) + "</strong>", "numeric") + td(saleStatus(sale)) +
+    td(button("Voir", "detail", {id: sale.id, small: true}) +
+      (sale.canceled_at ? "" : button("Modifier", "edit-sale", {id: sale.id, small: true, style: "subtle"}))),
     "Aucune vente sur cette période.");
 }
 
-function dashboardEmpty(symbol, title, message) {
-  return '<div class="home-empty"><span class="product-icon">' + icon(symbol) +
-    '</span><strong>' + esc(title) + '</strong><p>' + esc(message) + '</p></div>';
-}
-
-function dashboardFlag() {
-  if (!activeProducts().length) {
-    return '<aside class="home-setup"><span class="product-icon">' + icon("box") +
-      '</span><div><strong>Ajoutez votre premier produit</strong>' +
-      '<p>Créez sa fiche, puis enregistrez la quantité reçue dans les achats.</p></div>' +
-      button("Ajouter un produit", "new-product", {icon: "plus"}) + '</aside>';
-  }
-  return "";
-}
-
-function dashboardInventory(alerts) {
-  if (!alerts.length) {
-    return dashboardEmpty("box", "Aucune alerte de stock", activeProducts().length ?
-      "Vos produits sont au-dessus de leur seuil d’alerte." : "Ajoutez un produit pour suivre son stock.");
-  }
-  return '<ul class="inventory-list">' + alerts.slice(0, 4).map(p =>
-    '<li><span class="product-icon ' + productTone(p) + '">' + icon(p.category === "Savons" ? "leaf" : "box") +
-    '</span><div><strong>' + esc(p.name) + '</strong><span class="item-sub">' +
-    esc(p.sku) + ' · Seuil ' + number.format(p.threshold) + '</span></div>' +
-    badge(p.stock ? number.format(p.stock) + " en stock" : "Rupture", p.stock ? "warn" : "bad") + '</li>').join("") + '</ul>';
-}
-
-function dashboardSales(items) {
-  if (!items.length) return dashboardEmpty("receipt", "Aucun ticket récent", "Vos derniers tickets apparaîtront ici.");
-  return '<ul class="home-sales">' + items.slice(0, 5).map(sale =>
-    '<li>' + (sale.contact_name ? avatar(sale.contact_name) : '<span class="product-icon">' + icon("receipt") + '</span>') +
-    '<div class="home-sale-info"><strong>' + esc(sale.number + " · " + (sale.contact_name || "Client comptoir")) +
-    '</strong><span class="item-sub">' + esc(shortDate.format(new Date(sale.day)) + " · " + sale.method) + '</span></div>' +
-    '<div class="home-sale-amount"><strong>' + esc(fcfa(sale.total)) + '</strong>' +
-    (sale.canceled_at ? badge("Annulée", "bad") : sale.balance ? badge("À payer · " + fcfa(sale.balance), "warn") : badge("Soldé", "good")) + '</div>' +
-    button("Voir le ticket", "detail", {id: sale.id, small: true, style: "subtle"}) + '</li>').join("") + '</ul>';
-}
-
-function homeTool(label, hint, action, symbol) {
-  return '<button type="button" class="home-tool" data-action="' + action + '">' + icon(symbol) +
-    '<span><strong>' + esc(label) + '</strong><small>' + esc(hint) + '</small></span></button>';
-}
-
-function dashboardShell() {
-  const greeting = new Date().getHours() < 18 ? "Bonjour" : "Bonsoir";
-  return '<section class="home-cover" aria-labelledby="home-title"><div class="home-hero"><div class="home-hero-copy">' +
-    '<p class="home-domain">' + icon("calendar") + esc(pretty(state.data.today)) + '</p>' +
-    '<span class="home-greeting">' + greeting + ' et bienvenue</span><h1 id="home-title">' + esc(state.data.settings.shop) + '</h1>' +
-    '<p class="home-lead">Suivez vos ventes, votre stock et votre caisse en temps réel, même sans connexion.</p>' +
-    '<div class="home-actions">' + button("Nouvelle vente", "new-sale", {style: "primary", icon: "cart"}) +
-    link("Journée de caisse", "#cash", "secondary", "arrow") + '</div>' +
-    '</div><div class="home-visual" aria-hidden="true"></div></div>' +
-    '<div class="home-tools" role="group" aria-label="Accès rapides">' +
-    homeTool("Tickets de vente", "Historique des 7 derniers jours", "home-tickets", "receipt") +
-    homeTool("Nouvel achat", "Réception de marchandises", "new-purchase", "box") +
-    homeTool("Dépense", "Transport, emballage, loyer…", "new-expense", "wallet") +
-    homeTool("Nouveau produit", "Ajouter au catalogue", "new-product", "plus") + '</div></section>' +
-    '<div id="home-live" aria-busy="true"><div class="initial home-loading" role="status">Chargement de l’activité…</div></div>';
-}
-
-function dashboardActivity(report) {
-  const daySales = report.sales.filter(s => s.day === state.data.today && !s.canceled_at);
-  const dayRevenue = daySales.reduce((total, s) => total + s.total, 0);
-  const dayCost = daySales.reduce((total, s) => total + s.cost, 0);
-  const receipts = report.journal.filter(row => row.day === state.data.today &&
-    ["sale", "settlement", "refund"].includes(row.kind)).reduce((sum, row) => sum + row.flow, 0);
-  const alerts = stockAlerts();
-  const outOfStock = alerts.filter(p => p.stock === 0).length;
-  return '<div class="home-overview"><section class="panel home-stats">' + titlebar("Ventes du jour") + '<div class="stats">' +
-    stat("Vendu aujourd’hui", fcfa(dayRevenue), number.format(daySales.length) + (daySales.length === 1 ? " ticket validé" : " tickets validés"), "cart") +
-    stat("Encaissé aujourd’hui", fcfa(receipts), "Acomptes et règlements, remboursements déduits", "wallet", "violet") +
-    '</div>' + expectedRow() +
-    '<p class="day-margin">Marge brute du jour <strong>' + esc(fcfa((dayRevenue * 100 - dayCost) / 100)) + '</strong></p></section>' +
-    stockOverview(true) + '</div>' + dashboardFlag() + '<div class="home-grid"><section class="panel sales-panel">' +
-    titlebar("Évolution des ventes", "Chiffre d’affaires en FCFA · 7 derniers jours", link("Finances", "#reports")) +
-    '<p class="chart-total"><strong>' + esc(fcfa(report.revenue)) + '</strong><span> sur la période</span></p>' +
-    dashboardChart(report) + '</section>' +
-    '<section class="panel inventory-panel">' + titlebar("À réapprovisionner", alerts.length ?
-      number.format(alerts.length) + (alerts.length > 1 ? " références" : " référence") + " · " + number.format(outOfStock) + " en rupture" : "", link("Voir la liste", "#replenish")) +
-    dashboardInventory(alerts) + '</section></div><section class="panel home-recent">' +
-    titlebar("Dernières ventes", "", button("Historique", "home-tickets", {style:"subtle", icon:"arrow"})) + dashboardSales(report.sales) + '</section>';
-}
-
-function expectedRow() {
-  const items = state.data.expected;
-  const total = items.reduce((sum, s) => sum + s.balance, 0);
-  return '<button type="button" class="expected-row" data-action="expected-payments">' + icon("calendar") +
-    '<span><strong>Paiements attendus</strong><small>' + (items.length ? number.format(items.length) +
-    (items.length === 1 ? " échéance" : " échéances") + " · aujourd’hui ou en retard" : "Aucune échéance à traiter") +
-    '</small></span><b>' + esc(fcfa(total)) + '</b>' + icon("arrow") + '</button>';
+function reminderLink(name, phone, tickets, style, small) {
+  return chatLink("Relancer", whatsappLink(phone, reminderMessage({name, tickets, shop: state.data.settings.shop})), style, small);
 }
 
 function expectedPayments() {
-  showDialog("Paiements attendus", table(["Cliente", "Ticket", "Échéance", "Reste à payer", "Action"], state.data.expected, s =>
-    td(esc(s.name), "wrap-cell") + td(esc(s.number)) + td(esc(pretty(s.due)) + " " +
-      badge(s.due < state.data.today ? "En retard" : "Aujourd’hui", "warn")) +
-    td(esc(fcfa(s.balance)), "numeric") + td(button("Enregistrer un règlement", "settle-sale", {id:s.id, small:true})),
+  const phones = new Map(state.data.contacts.map(c => [c.id, c.phone]));
+  showDialog("Paiements attendus", table(["Cliente", "Ticket", "Échéance", "Reste à payer", "Actions"], state.data.expected, s =>
+    td("<strong>" + esc(s.name) + "</strong>", "wrap-cell") + td(esc(s.number)) + td(esc(pretty(s.due)) + " " +
+      (s.due < state.data.today ? badge("En retard", "bad") : badge("Aujourd’hui", "warn"))) +
+    td("<strong>" + esc(fcfa(s.balance)) + "</strong>", "numeric") + td('<div class="actions">' + button("Encaisser", "settle-sale", {id:s.id, small:true}) +
+      reminderLink(s.name, phones.get(s.contact_id), [s], "subtle", true) + '</div>'),
     "Aucune échéance à traiter.", "Les tickets avec un solde et une échéance atteinte apparaissent ici."), true);
 }
 
@@ -376,21 +71,18 @@ function dateToolbar(key) {
 
 function matchingTickets() {
   const query = state.ticketQuery.trim().toLocaleLowerCase("fr");
-  const matches = state.cashSales.filter(sale => [sale.number, sale.contact_name || "Client comptoir", sale.method]
-    .some(value => value.toLocaleLowerCase("fr").includes(query)));
+  const matches = state.cashSales.filter(sale => [sale.number, sale.contact_name || "Cliente de passage", sale.method]
+    .some(value => (value || "").toLocaleLowerCase("fr").includes(query)));
   return query && !matches.length ? empty("Aucun ticket correspondant.", "Essayez un numéro, un client ou un moyen de paiement.") : recentSales(matches);
 }
 
 let drawerDay = "";
 let currentDrawer;
-function paymentField(label) {
-  return field(label, pick("method", [["", "Sélectionner"], ...state.data.payments.map(p => [p, p])], "", "required"));
-}
 
 const workspaceViews = {
   cash: [["day", "Journée"], ["tickets", "Tickets"]],
   stock: [["inventory", "Inventaire"], ["purchases", "Achats"], ["movements", "Mouvements"]],
-  reports: [["summary", "Synthèse"], ["journal", "Journal"], ["analysis", "Analyses"]]
+  reports: [["summary", "Bilan"], ["analysis", "Analyses"], ["journal", "Journal"]]
 };
 const selectedView = {cash: "day", stock: "inventory", reports: "summary"};
 
@@ -408,12 +100,6 @@ function displayView(page) {
 }
 
 main.addEventListener("click", event => {
-  const day = event.target.closest("[data-chart-day]");
-  if (day) {
-    for (const bar of main.querySelectorAll("[data-chart-day]")) bar.setAttribute("aria-pressed", String(bar === day));
-    main.querySelector(".chart-reading").textContent = day.getAttribute("aria-label");
-    return;
-  }
   const control = event.target.closest("[data-view]");
   if (!control) return;
   selectedView[state.page] = control.dataset.view;
@@ -426,14 +112,13 @@ function drawerPanel(view) {
   const channels = closed?.channels || view.channels;
   const actions = closed ? "" : session ? button("Enregistrer un retrait", "drawer-withdraw") +
     button("Clôturer la caisse", "drawer-close", {style: "primary"}) : button("Ouvrir la caisse", "drawer-open", {style: "primary"});
-  const amounts = session ? '<div class="stats">' + stat("Fonds du matin", fcfa(session.opening), "Espèces au début de la journée", "wallet") +
-    stat("Espèces attendues", unknown.length ? "À vérifier" : fcfa(closed?.expected ?? expected), "Dans le tiroir", "wallet", "green") +
-    (closed ? stat("Espèces comptées", fcfa(closed.counted), "À la clôture", "receipt") +
-      stat("Écart de caisse", fcfa(closed.gap), closed.reason || "Comptage conforme", "stack") : "") + '</div>' : "";
+  const amounts = session ? figures([stat("Fonds du matin", fcfa(session.opening), "Espèces au début de la journée"),
+    stat("Espèces attendues", unknown.length ? "À vérifier" : fcfa(closed?.expected ?? expected), "Dans le tiroir", {tone: "lead"}),
+    ...(closed ? [stat("Espèces comptées", fcfa(closed.counted), "À la clôture"),
+      stat("Écart de caisse", fcfa(closed.gap), closed.reason || "Comptage conforme", {tone: closed.gap ? "bad" : ""})] : [])]) : "";
   return '<section class="panel drawer-day" data-panel="day">' + titlebar("Journée de caisse", pretty(day),
     badge(closed ? "Clôturée" : session ? "Ouverte" : "À ouvrir", closed ? "" : session ? "good" : "warn")) +
-    (session ? amounts : '<div class="drawer-start"><div class="section-symbol">' + icon("wallet") +
-      '</div><div><h3>Fonds de caisse</h3><p>Indiquez les espèces présentes dans le tiroir au début de cette journée.</p></div>' +
+    (session ? amounts : '<div class="drawer-start"><div><h3>Combien d’espèces ce matin ?</h3><p>Indiquez les espèces présentes dans le tiroir au début de cette journée.</p></div>' +
       actions + '</div>') +
     '<div class="toolbar">' + field("Consulter une date", input("drawer-day", day, 'type="date" id="drawer-day" max="' + state.data.today + '"')) +
     (history.length ? field("Historique des clôtures", pick("drawer-history", [["", "Choisir une clôture"],
@@ -441,7 +126,7 @@ function drawerPanel(view) {
     (session && actions ? '<div class="actions">' + actions + '</div>' : '') + '</div>' +
     (unknown.length ? '<p class="form-note">' + unknown.length + ' opération(s) sans moyen de paiement. ' +
       button("Préciser le paiement", "drawer-classify", {small:true}) + '</p>' : "") +
-    (session ? '<details><summary>Récapitulatif par moyen de paiement</summary>' +
+    (session ? '<details open><summary>Récapitulatif par moyen de paiement</summary>' +
       table(["Moyen", "Ventes", "Achats", "Dépenses", "Retraits", "Annulations (+/−)"], channels,
         r => td(esc(r.method)) + [r.sales, r.purchases, r.expenses, r.withdrawals, r.reversals].map(n => td(esc(fcfa(n)), "numeric")).join(""), "") + '</details>' : "") +
     (withdrawals.length ? '<details><summary>Retraits de la journée</summary>' + table(["Motif", "Moyen", "Montant"], withdrawals,
@@ -489,37 +174,16 @@ function editDrawer(action) {
 
 function renderCash(report) {
   state.cashSales = report.sales;
-  return heading("Caisse", "Enregistrez les ventes et retrouvez les tickets par date.",
-    button("Nouvelle vente", "new-sale", {style: "primary", icon: "plus"})) +
+  return heading("Caisse et tickets", "",
+    button("Nouvelle vente", "new-sale", {style: "primary", icon: "cart"})) +
     viewPicker("cash") + drawerPanel(currentDrawer) +
-    '<div class="stats" data-panel="tickets">' + stat("Encaissements nets", fcfa(report.collected), "Acomptes et règlements inclus, remboursements déduits", "wallet") +
-    stat("Tickets validés", report.sale_count, "Hors annulations", "receipt", "green") +
-    stat("Articles vendus", number.format(report.units_sold), "Quantités des tickets validés", "box", "violet") +
-    stat("Panier moyen", report.sale_count ? fcfa(report.revenue / report.sale_count) : "—", "Valeur moyenne des ventes validées", "wallet", "gold") + '</div>' +
+    figures([stat("Encaissements nets", fcfa(report.collected), "Remboursements déduits", {tone: "lead"}),
+      stat("Tickets", number.format(report.sale_count), "Hors annulations"), stat("Articles vendus", number.format(report.units_sold)),
+      stat("Panier moyen", report.sale_count ? fcfa(report.revenue / report.sale_count) : "—")], ' data-panel="tickets"') +
     '<section class="panel table-panel" data-panel="tickets">' + titlebar("Historique des ventes") + dateToolbar("cash") +
     '<div class="toolbar">' + field("Rechercher un ticket", input("ticket-search", state.ticketQuery,
       'id="ticket-search" type="search" placeholder="Ticket, client ou paiement"')) +
     '</div><div id="ticket-results">' + matchingTickets() + '</div></section>';
-}
-
-function productTone(p) {
-  return {"Savons": "", "Packs": "violet", "Accessoires": "gold"}[p.category] ?? "green";
-}
-
-function productName(p) {
-  return '<span class="row-product">' + productVisual(p) + '<span><strong>' + esc(p.name) +
-    '</strong><span class="item-sub">' + esc(p.sku) + '</span></span></span>';
-}
-
-function productVisual(p) {
-  return p.photo ? '<img class="product-photo" src="' + esc(p.photo) + '" loading="lazy" alt="">' :
-    '<span class="product-icon ' + productTone(p) + '">' + icon(p.category === "Savons" ? "leaf" : "box") + '</span>';
-}
-
-function productStatus(p) {
-  if (!p.active) return badge("Archivé");
-  if (!p.stock) return badge("Rupture", "bad");
-  return p.stock <= p.threshold ? badge("Stock bas", "warn") : badge("Disponible", "good");
 }
 
 function productRows() {
@@ -531,61 +195,55 @@ function productRows() {
   if (!items.length) return state.data.products.length
     ? empty("Aucun produit ne correspond.", "Modifiez la recherche ou les filtres.")
     : empty("Votre catalogue est vide.", "Ajoutez votre premier savon ou produit cosmétique.");
-  return '<ul class="catalog-grid">' + items.map(p => '<li class="catalog-card">' +
-    '<div class="catalog-identity">' + productVisual(p) + '<div><span class="catalog-category">' + esc(p.category) +
-    '</span><h2>' + esc(p.name) + '</h2><span class="item-sub">' + esc(p.sku) + '</span></div></div>' +
-    '<div class="catalog-figures"><div><span>Prix de vente</span><strong>' + esc(fcfa(p.price)) +
-    '</strong></div><div><span>Stock</span><strong>' + number.format(p.stock) + '</strong></div></div>' +
-    '<div class="catalog-meta">' + productStatus(p) + '<span>Coût moyen · ' +
-    esc(p.average === 0 && p.stock === 0 ? "—" : fcfa(p.average / 100)) + '</span></div>' +
-    '<div class="catalog-actions">' + button("Fiche", "product-history", {id: p.id, small: true, icon: "box"}) +
-    button("Modifier", "edit-product", {id: p.id, small: true, style: "subtle"}) +
-    button(p.active ? "Archiver" : "Réactiver", "toggle-product", {id: p.id, small: true, style: "subtle"}) +
-    '</div></li>').join("") + '</ul>';
+  return '<ul class="catalog">' + items.map(p => '<li><button type="button" class="catalog-card" data-action="product-history" data-id="' + p.id + '">' +
+    productVisual(p) + '<span class="catalog-text"><strong>' + esc(p.name) + '</strong><small>' + esc(p.sku) + '</small></span>' +
+    '<span class="catalog-price">' + esc(fcfa(p.price)) + '</span><span class="catalog-stock"><span>' + (p.active ? number.format(p.stock) + ' en stock' : '') + '</span>' +
+    (p.active && p.stock > p.threshold ? '' : productStatus(p)) + '</span></button></li>').join("") + '</ul>';
 }
 
 function renderProducts() {
-  const categories = Array.from(new Set([...state.data.categories, ...state.data.products.map(p => p.category)]));
-  return heading("Produits", "Retrouvez vos références, vos prix et les quantités disponibles.",
-    button("Ajouter un produit", "new-product", {style: "primary", icon: "plus"})) +
-    '<section class="panel"><div class="toolbar">' +
-    '<div class="grow">' + field("Rechercher un produit", input("product-search", state.productQuery,
-      'id="product-search" type="search" placeholder="Nom ou référence"')) + '</div>' +
-    field("Catégorie", pick("category-filter", [["", "Toutes"], ...categories.map(c => [c, c])],
-      state.category, 'id="category-filter"')) +
-    field("Statut", pick("product-status", [["active", "Actifs"], ["archived", "Archivés"], ["all", "Tous"]],
-      state.productStatus, 'id="product-status"')) +
-    '</div><div id="product-results">' + productRows() + '</div></section>';
+  const categories = [...new Set([...state.data.categories, ...state.data.products.map(p => p.category)])]
+    .filter(c => c === state.category || state.data.products.some(p => p.category === c));
+  const active = activeProducts();
+  return heading("Produits", active.length + (active.length > 1 ? " produits au catalogue" : " produit au catalogue"),
+    (active.some(p => p.stock) ? button("Partager", "share-catalog", {icon: "share"}) : "") + button("Ajouter un produit", "new-product", {style: "primary", icon: "plus"})) +
+    '<div class="filters"><label class="search-field">' + icon("search") + '<input id="product-search" type="search" placeholder="Nom ou référence" aria-label="Rechercher un produit" value="' + esc(state.productQuery) + '"></label>' +
+    pick("category-filter", [["", "Toutes les catégories"], ...categories.map(c => [c, c])], state.category, 'id="category-filter" aria-label="Catégorie"') +
+    pick("product-status", [["active", "Produits actifs"], ["archived", "Archivés"], ["all", "Tous"]], state.productStatus, 'id="product-status" aria-label="Statut"') +
+    '</div><div id="product-results">' + productRows() + '</div>';
 }
 
 function renderReplenishment(items) {
   const shortages = items.filter(p => p.stock === 0).length;
   const total = items.reduce((units, p) => units + p.quantity, 0);
   const actions = items.length ? link("Exporter la liste", "/api/replenishment/export", "secondary", "download") : "";
-  const intro = heading("Réapprovisionnement", "Comparez les stocks et les seuils avant de préparer vos achats.", actions);
+  const intro = heading("À commander", "Cochez les produits à commander pour préparer l’achat.", actions);
   if (!items.length) {
-    return intro + '<section class="panel">' + dashboardEmpty("box", "Aucun produit à commander",
+    return intro + '<section class="panel">' + empty("Aucun produit à commander",
       activeProducts().length ? "Tous les produits actifs sont au-dessus de leur seuil." : "Ajoutez vos premiers produits au catalogue.") +
       '<div class="actions centered-actions">' + link("Ouvrir le catalogue", "#products", "secondary") + '</div></section>';
   }
-  return intro + '<div class="stats">' +
-    stat("Références à suivre", number.format(items.length), "Au seuil ou en rupture", "box") +
-    stat("Ruptures", number.format(shortages), "Produits sans stock", "alert", "gold") +
-    stat("Unités suggérées", number.format(total), "Quantités modifiables dans l’achat", "stack", "violet") +
-    '</div><form class="panel replenishment-form" id="replenishment-form">' +
+  return intro + figures([stat("Produits à suivre", number.format(items.length), "Au seuil ou en rupture"),
+    stat("Ruptures", number.format(shortages), "Plus aucun stock", {tone: shortages ? "bad" : ""}), stat("Unités suggérées", number.format(total), "Modifiables dans l’achat")]) +
+    '<form class="panel replenishment-form" id="replenishment-form">' +
     titlebar("Liste d’achat", "Cible indicative par produit égale à deux fois le seuil, avec un minimum d’une unité.") +
     '<div class="replenishment-toolbar"><label class="stock-choice"><input type="checkbox" id="select-stock-all">Tout sélectionner</label>' +
     '<span id="stock-choice-count" role="status">0 produit sélectionné</span></div>' +
-    table(["Choix", "Produit", "État", "Stock actuel", "Seuil", "À commander"], items, p =>
-      td('<input class="stock-check" type="checkbox" name="stock-choice" value="' + p.id +
-        '" aria-label="Sélectionner ' + esc(p.name + ' · ' + p.sku) + '">') +
-      td(productName(p) + '<span class="item-sub">' + esc(p.category) + '</span>') +
+    table(["Produit", "État", "Stock", "Autonomie", "Seuil", "À commander"], items, p =>
+      td('<label class="pick-product"><input class="stock-check" type="checkbox" name="stock-choice" value="' + p.id +
+        '" aria-label="Sélectionner ' + esc(p.name + ', ' + p.sku) + '">' + productName(p) + '</label>') +
       td(p.stock ? badge("Stock bas", "warn") : badge("Rupture", "bad")) +
-      td(number.format(p.stock), "numeric") + td(number.format(p.threshold), "numeric") +
+      td(number.format(p.stock), "numeric") + td(autonomy(p), "numeric") + td(number.format(p.threshold), "numeric") +
       td('<strong class="suggested-quantity">' + number.format(p.quantity) + '</strong>', "numeric"), "Aucun produit.") +
     '<div class="form-error" role="alert" hidden></div><div class="replenishment-footer">' +
     '<p class="inline-help">Vérifiez le fournisseur, les quantités et les coûts avant d’enregistrer.</p>' +
     '<button type="submit" class="btn primary" disabled>' + icon("box") + 'Préparer l’achat</button></div></form>';
+}
+
+// Jours de stock restants au rythme des ventes des 30 derniers jours
+function autonomy(p) {
+  const {days} = state.data.forecast[p.id];
+  return days === null ? '<span class="muted">Pas de vente récente</span>' : !p.stock ? '<span class="muted">0 jour</span>' : "≈ " + number.format(days) + (days > 1 ? " jours" : " jour");
 }
 
 function updateReplenishmentSelection(control) {
@@ -616,21 +274,22 @@ async function showProductHistory(id) {
 }
 
 function renderProductHistory({product, sales, movements}) {
-  showDialog("Fiche produit", '<div class="product-profile-heading">' + productName(product) + productStatus(product) +
-    '</div><div class="stats product-profile-stats">' +
-    stat("Stock actuel", number.format(product.stock), "Seuil d’alerte · " + number.format(product.threshold), "box") +
-    stat("Prix de vente", fcfa(product.price), "Coût moyen · " + fcfa(product.average / 100), "wallet", "violet") +
-    stat("Unités vendues · 30 jours", number.format(sales.units), sales.last_day ? "Dernière vente · " + pretty(sales.last_day) :
-      "Aucune vente validée sur la période", "trend", "green") + '</div>' +
-    titlebar("Mouvements récents", "Jusqu’aux douze dernières opérations enregistrées pour ce produit.") +
-    table(["Date", "Mouvement", "Variation", "Stock après", "Opération"], movements, movement =>
-      td(esc(pretty(movement.day))) + td(esc(channels[movement.kind])) +
-      td(badge((movement.delta > 0 ? "+" : "") + number.format(movement.delta), movement.delta > 0 ? "good" : "info")) +
-      td(number.format(movement.balance), "numeric") +
-      td(button("Détail", "detail", {id: movement.operation_id, small: true, style: "subtle"})), "Aucun mouvement pour ce produit.") +
-    '<div class="actions dialog-actions">' + button("Voir les mouvements de stock", "product-movements", {id: product.id, icon: "arrow"}) +
-    '</div>', true);
+  const cost = product.average / 100, gain = product.price - cost, {days} = state.data.forecast[product.id] || {};
+  showDialog("Fiche produit", '<div class="product-hero">' + productVisual(product) + '<div><h3>' + esc(product.name) + '</h3><p>' + esc(product.category + ", réf. " + product.sku) + '</p>' +
+    productStatus(product) + '</div></div>' +
+    figures([stat("Prix de vente", fcfa(product.price), cost ? "Marge " + fcfa(gain) + (product.price ? " (" + Math.round(gain / product.price * 100) + " %)" : "") : "Coût d’achat à renseigner", {tone: "lead"}),
+      stat("En stock", number.format(product.stock), days == null || !product.stock ? "Seuil d’alerte : " + number.format(product.threshold) : "Environ " + number.format(days) + " jours de vente"),
+      stat("Vendus en 30 jours", number.format(sales.units), sales.last_day ? "Dernière vente le " + pretty(sales.last_day) : "Aucune vente récente")]) +
+    '<div class="actions product-actions">' + (product.active && product.stock ? button("Vendre", "sell-product", {id: product.id, style: "primary", icon: "cart"}) : "") +
+    button("Modifier", "edit-product", {id: product.id, icon: "edit"}) + (product.active ? button("Compter le stock", "count-stock", {id: product.id, icon: "stack"}) : "") +
+    button(product.active ? "Archiver" : "Réactiver", "toggle-product", {id: product.id, style: "subtle"}) + '</div>' +
+    titlebar("Derniers mouvements", "", button("Tout voir", "product-movements", {id: product.id, style: "subtle", small: true})) +
+    table(["Date", "Mouvement", "Quantité", "Stock"], movements, movement =>
+      td(button(shortDate.format(new Date(movement.day)), "detail", {id: movement.operation_id, style: "text"})) + td(esc(channels[movement.kind]), "wrap-cell") + td(change(movement.delta), "numeric") + td(number.format(movement.balance), "numeric"),
+      "Aucun mouvement pour ce produit.", "", {compact: true}), true);
 }
+
+const change = value => '<b class="change ' + (value > 0 ? "in" : "out") + '">' + (value > 0 ? "+" : "−") + number.format(Math.abs(value)) + '</b>';
 
 function openProductMovements(id) {
   selectedView.stock = "movements";
@@ -643,22 +302,11 @@ function openProductMovements(id) {
   }
 }
 
-
-function searchText(value) {
-  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("fr");
-}
-
-function stockOverview(home = false) {
+function stockOverview() {
   const {units, cost, retail, zeroCost} = stockTotals(state.data.products);
-  return '<section class="panel stock-overview">' + titlebar("Stock restant", "", home ?
-    button("Voir l’inventaire", "open-inventory", {style: "subtle", icon: "arrow"}) : "") +
-    '<dl class="stock-figures"><div><dt>Quantité totale</dt><dd>' + number.format(units) +
-    ' <small>unité' + (units > 1n ? "s" : "") + '</small></dd></div><div><dt>Valeur au coût d’achat</dt><dd>' +
-    stockCost(cost) + '</dd><dd class="stock-caption">Au coût moyen des articles restants</dd></div>' +
-    '<div><dt>Valeur au prix de vente</dt><dd>' + fcfa(retail) +
-    '</dd><dd class="stock-caption">Si tout le stock est vendu au tarif actuel</dd></div></dl>' +
-    (zeroCost ? '<p class="stock-cost-note">' + number.format(zeroCost) + (zeroCost === 1 ?
-      ' référence en stock a un coût moyen de 0 FCFA.' : ' références en stock ont un coût moyen de 0 FCFA.') + '</p>' : '') + '</section>';
+  return figures([stat("Articles en stock", number.format(units), "", {tone: "lead"}), stat("Valeur d’achat", stockCost(cost), "Au coût moyen"),
+    stat("Valeur de vente", fcfa(retail), "Au tarif actuel")]) +
+    (zeroCost ? '<p class="notice">' + number.format(zeroCost) + (zeroCost === 1 ? ' produit en stock n’a pas de coût d’achat.' : ' produits en stock n’ont pas de coût d’achat.') + ' La marge affichée est donc trop élevée.</p>' : '');
 }
 
 function inventoryRows() {
@@ -687,7 +335,7 @@ function stockGauge(p) {
 }
 
 function renderStock(movements, report) {
-  return heading("Achats et stock", "Réceptionnez les produits et suivez les entrées, les ventes et les ajustements.",
+  return heading("Achats et stock", "",
     button("Enregistrer un achat", "new-purchase", {style: "primary", icon: "plus"}) +
     link("Réapprovisionner", "#replenish", "secondary") + button("Ajuster le stock", "new-adjust", {icon: "stack"})) +
     stockOverview() + viewPicker("stock") + '<section class="panel table-panel" data-panel="inventory">' +
@@ -708,53 +356,46 @@ function renderStock(movements, report) {
       ...state.data.products.map(p => [p.id, p.name + " · " + p.sku])], state.stockFilter, 'id="stock-filter"')) + '</div>' +
     table(["Date", "Produit", "Mouvement", "Variation", "Stock après", "Actions"], movements, movement =>
       td(esc(pretty(movement.day))) + td(esc(movement.name), "wrap-cell") + td(esc(channels[movement.kind])) +
-      td(badge((movement.delta > 0 ? "+" : "") + movement.delta, movement.delta > 0 ? "good" : "info")) +
-      td(number.format(movement.balance)) +
+      td(change(movement.delta), "numeric") + td(number.format(movement.balance), "numeric") +
       td(button("Détail", "detail", {id: movement.operation_id, small: true, style: "subtle"})),
       "Aucun mouvement de stock.") + '</section>';
 }
 
 function renderContacts() {
-  const kind = state.contactKind;
-  return heading(kind === "client" ? "Clientes" : "Fournisseurs", "Retrouvez une fiche par nom ou par téléphone.",
-    button(kind === "client" ? "Ajouter une cliente" : "Ajouter un fournisseur", "new-contact", {style: "primary", icon: "plus"}) +
-    (kind === "client" ? button("Offres WhatsApp", "whatsapp-offer") : "")) +
-    '<section class="panel">' + '<div class="toolbar">' + field("Type de contact",
-      pick("contact-kind", [["client", "Clientes"], ["supplier", "Fournisseurs"]], kind, 'id="contact-kind"')) +
-    field("Nom ou téléphone", input("contact-search", state.contactQuery, 'id="contact-search" type="search"')) +
-    (kind === "client" ? field("Afficher", pick("contact-balance", [["all", "Toutes les clientes"], ["open", "Avec un solde"]],
-      state.withBalance ? "open" : "all", 'id="contact-balance"')) : "") +
-    '</div><div id="contact-results">' + contactRows() + '</div></section>';
+  const kind = state.contactKind, client = kind === "client";
+  return heading(client ? "Clientes" : "Fournisseurs", "",
+    (client ? button("Offre WhatsApp", "whatsapp-offer", {icon: "chat"}) : "") + button(client ? "Ajouter une cliente" : "Ajouter un fournisseur", "new-contact", {style: "primary", icon: "plus"})) +
+    '<div class="segments" role="group" aria-label="Type de contact">' + [["client", "Clientes"], ["supplier", "Fournisseurs"]].map(([key, label]) =>
+      '<button type="button" data-kind="' + key + '" aria-pressed="' + (key === kind) + '">' + label + '</button>').join("") + '</div>' +
+    '<div class="filters"><label class="search-field">' + icon("search") + '<input id="contact-search" type="search" placeholder="Nom ou téléphone" aria-label="Rechercher un contact" value="' + esc(state.contactQuery) + '"></label>' +
+    (client ? pick("contact-filter", [["all", "Toutes les clientes"], ["open", "Avec un reste à payer"], ["loyal", "Fidèles (5 achats et plus)"], ["dormant", "À relancer (45 jours sans achat)"]],
+      state.contactFilter, 'id="contact-filter" aria-label="Afficher"') : "") + '</div><div id="contact-results">' + contactRows() + '</div>';
 }
 
 function contactRows() {
-  const kind = state.contactKind;
-  const normalize = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr").trim();
-  const query = normalize(state.contactQuery);
+  const kind = state.contactKind, filter = state.contactFilter, stats = state.data.clients;
+  const query = searchText(state.contactQuery).trim();
   const digits = /^[+\d\s().-]+$/.test(query) ? query.replace(/\D/g, "") : "";
   const items = state.data.contacts.filter(c => c.kind === kind &&
-    (kind !== "client" || !state.withBalance || state.data.balances[c.id] > 0) &&
-    (!query || normalize(c.name).includes(query) || (digits && (c.phone || "").replace(/\D/g, "").includes(digits))));
-  return table(["Nom", "Téléphone", "Note", ...(kind === "client" ? ["Reste à payer"] : []), "Actions"], items, item =>
-      td('<span class="contact-name">' + avatar(item.name) + "<strong>" + esc(item.name) + "</strong></span>", "wrap-cell") +
-      td(esc(phoneDisplay(item.phone))) + td(esc(item.note || "—"), "wrap-cell") +
-      (kind === "client" ? td(state.data.balances[item.id] > 0 ? '<strong class="due-amount">' + esc(fcfa(state.data.balances[item.id])) + '</strong>' :
-        '<span class="muted">' + esc(fcfa(0)) + '</span>', "numeric") : "") +
-      td((kind === "client" ? button("Voir la fiche", "client-account", {id: item.id, small: true}) : "") +
-        button("Modifier", "edit-contact", {id: item.id, small: true, style: "subtle"})),
-      kind === "client" ? "Aucune cliente trouvée." : "Aucun fournisseur trouvé.");
-}
-
-// Numéro sénégalais à 9 chiffres affiché par groupes (77 123 45 67) ; les autres formats restent tels quels
-function phoneDisplay(phone) {
-  const raw = String(phone || "").trim();
-  return /^\d{9}$/.test(raw) ? raw.replace(/^(\d{2})(\d{3})(\d{2})(\d{2})$/, "$1 $2 $3 $4") : raw || "—";
+    (kind !== "client" || filter === "all" || (filter === "open" ? state.data.balances[c.id] > 0 : stats[c.id]?.segment === filter)) &&
+    (!query || searchText(c.name).includes(query) || (digits && (c.phone || "").replace(/\D/g, "").includes(digits))));
+  if (!items.length) return empty(kind === "client" ? "Aucune cliente trouvée." : "Aucun fournisseur trouvé.",
+    query || filter !== "all" ? "Modifiez la recherche ou le filtre." : "Ajoutez un premier contact pour suivre ses achats.");
+  return '<ul class="people">' + items.map(c => {
+    const row = stats[c.id], due = state.data.balances[c.id] || 0;
+    const summary = kind === "client" ? (row ? '<span class="person-total"><b>' + esc(fcfa(row.total)) + '</b><small>' + number.format(row.count) + (row.count > 1 ? " achats" : " achat") +
+      '<span>, dernier le ' + esc(shortDate.format(new Date(row.last))) + '</span></small></span>' : '<span class="person-total"><small>Aucun achat</small></span>') : '';
+    return '<li><button type="button" data-action="' + (kind === "client" ? "client-account" : "edit-contact") + '" data-id="' + c.id + '">' + avatar(c.name) +
+      '<span class="person-name"><strong>' + esc(c.name) + '</strong><small>' + esc([phoneDisplay(c.phone), c.note].filter(v => v && v !== "—").join(", ") || "Téléphone à renseigner") + '</small></span>' +
+      '<span class="person-tags">' + (due ? badge("Doit " + fcfa(due), "warn") : "") + (row?.segment === "loyal" ? badge("Fidèle", "good") : row?.segment === "dormant" ? badge("À relancer") : "") + '</span>' + summary + '</button></li>';
+  }).join("") + '</ul>';
 }
 
 function renderExpenses(report) {
-  return heading("Dépenses", "Enregistrez les frais de la boutique, comme le transport et l’emballage.",
+  return heading("Dépenses", "Transport, emballage, loyer et autres frais, hors achats de produits.",
     button("Ajouter une dépense", "new-expense", {style: "primary", icon: "plus"})) +
-    '<div class="stats">' + stat("Dépenses de la période", fcfa(report.expenses_total), "Hors achats de marchandises", "wallet") + '</div>' +
+    figures([stat("Total de la période", fcfa(report.expenses_total), pretty(currentPeriod("expenses").start) + " au " + pretty(currentPeriod("expenses").end), {tone: "lead"}),
+      ...report.expense_categories.slice(0, 3).map(([category, amount]) => stat(category, fcfa(amount), Math.round(amount / report.expenses_total * 100) + " % des dépenses"))]) +
     '<section class="panel table-panel">' + titlebar("Journal des dépenses") + dateToolbar("expenses") +
     table(["Date", "Catégorie", "Libellé", "Montant", "Statut", "Actions"], report.expenses, item =>
       td(esc(pretty(item.day))) + td(esc(item.category)) + td(esc(item.note), "wrap-cell") +
@@ -783,60 +424,59 @@ function financeExportUrl() {
   return "/api/export?" + queryPeriod({...currentPeriod("reports"), kind, status});
 }
 
-function renderReports(report) {
-  const period = currentPeriod("reports");
+function renderReports(report, detail) {
+  const period = currentPeriod("reports"), before = detail.previous;
   const {kind, status} = state.finance;
   const income = Object.entries(report.channels).filter(([, amount]) => amount !== 0);
   const incomeTotal = income.reduce((sum, [, amount]) => sum + Math.max(0, amount), 0);
-  const topUnits = report.top.reduce((sum, item) => sum + item.quantity, 0);
-  const matchingPresets = Object.keys(financePresets).filter(preset => {
+  const matching = Object.keys(financePresets).filter(preset => {
     const range = financeRange(preset);
     return range.start === period.start && range.end === period.end;
   });
-  const activePreset = matchingPresets.includes(state.finance.preset) ? state.finance.preset : matchingPresets[0];
-  return heading("Gestion financière", "Suivez vos ventes, vos frais et vos achats en FCFA.",
-    button("Ajouter une dépense", "new-expense", {style: "primary", icon: "plus"})) +
-    '<section class="panel finance-period" aria-label="Période financière">' +
-    titlebar("Période", pretty(period.start) + " au " + pretty(period.end)) +
-    '<div class="actions finance-presets">' + Object.entries(financePresets).map(([preset, label]) =>
-      button(label, "finance-" + preset, {small: true, pressed: preset === activePreset})).join("") + '</div>' +
-    '<details class="period-custom"' + (activePreset ? '' : ' open') + '><summary>Dates personnalisées</summary>' +
-    dateToolbar("reports") + '</details></section>' + viewPicker("reports") +
-    '<div class="stats" data-panel="summary">' + stat("Encaissements nets", fcfa(report.collected), "Acomptes et règlements inclus, remboursements déduits", "wallet") +
-    stat("Dépenses d’exploitation", fcfa(report.expenses_total), "Transport, emballage et autres frais", "receipt", "gold") +
-    stat("Achats de marchandises", fcfa(report.purchases_total), "Commandes enregistrées sur la période", "box", "violet") +
-    stat("Flux net de la période", fcfa(report.net_flow), "Encaissements moins achats, frais et retraits", "trend", report.net_flow < 0 ? "negative" : "green") + '</div>' +
-    '<div class="split finance-breakdown" data-panel="summary"><section class="panel">' + titlebar("Résultat d’exploitation", "Calculé à partir du coût des produits vendus") +
-    '<dl class="finance-summary"><div><dt>Ventes avant remise</dt><dd>' + esc(fcfa(report.gross_sales)) + '</dd></div>' +
-    '<div><dt>Remises accordées</dt><dd>' + esc(fcfa(report.discounts)) + '</dd></div>' +
-    '<div><dt>Ventes après remise</dt><dd>' + esc(fcfa(report.revenue)) + '</dd></div>' +
-    '<div><dt>Coût des produits vendus</dt><dd>' + esc(fcfa(report.cost_of_sales)) + '</dd></div>' +
-    '<div><dt>Marge brute</dt><dd>' + esc(fcfa(report.gross_margin)) + '</dd></div>' +
-    '<div><dt>Frais d’exploitation</dt><dd>' + esc(fcfa(report.expenses_total)) + '</dd></div>' +
-    '<div class="finance-total"><dt>Résultat estimé</dt><dd>' + esc(fcfa(report.result)) + '</dd></div></dl></section>' +
-    '<section class="panel table-panel">' + titlebar("Encaissements par moyen") +
-    table(["Moyen de paiement", "Montant"], income, ([method, amount]) =>
-      td('<strong>' + esc(method) + '</strong>' + share(amount, incomeTotal), "wrap-cell") + td(esc(fcfa(amount)), "numeric"),
-      "Aucun encaissement sur cette période.") + '</section></div>' +
-    '<section class="panel table-panel" data-panel="journal">' + titlebar("Journal financier", "Le CSV reprend la période et les filtres du journal.") +
-    '<div class="toolbar finance-journal-tools">' + field("Type d’opération", pick("finance-kind", [["", "Tous les types"],
-      ...Object.entries(journalTypes)], kind, 'id="finance-kind"')) + field("Statut", pick("finance-status",
-      [["", "Tous les statuts"], ["valid", "Validées"], ["canceled", "Annulées"]], status, 'id="finance-status"')) +
+  const active = matching.includes(state.finance.preset) ? state.finance.preset : matching[0];
+  const versus = "sur la période précédente";
+  const minus = value => (value ? "− " : "") + fcfa(value);
+  const line = (label, value, cls = "") => '<div' + (cls ? ' class="' + cls + '"' : '') + '><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>';
+  const best = Math.max(...detail.weekdays);
+  return heading("Finances", pretty(period.start) + " au " + pretty(period.end), button("Imprimer le bilan", "print-report", {icon: "print"}) +
+      button("Ajouter une dépense", "new-expense", {style: "primary", icon: "plus"})) +
+    '<section class="finance-period" aria-label="Période financière"><div class="chips">' + Object.entries(financePresets).map(([preset, label]) =>
+      button(label, "finance-" + preset, {style: "chip", pressed: preset === active})).join("") + '</div>' +
+    '<details class="period-custom"' + (active ? '' : ' open') + '><summary>Choisir les dates</summary>' + dateToolbar("reports") + '</details></section>' + viewPicker("reports") +
+    '<div data-panel="summary">' + figures([stat("Ventes", fcfa(report.revenue), "", {tone: "lead", delta: delta(report.revenue, before.revenue, versus)}),
+      stat("Marge brute", fcfa(report.gross_margin), "", {delta: delta(report.gross_margin, before.margin, versus)}),
+      stat("Dépenses", fcfa(report.expenses_total), "", {delta: delta(report.expenses_total, before.expenses, versus, false)}),
+      stat("Résultat estimé", fcfa(report.result), "", {tone: report.result < 0 ? "bad" : "", delta: delta(report.result, before.result, versus)})]) +
+    '<section class="panel">' + titlebar("Ventes sur la période", report.sale_count + (report.sale_count > 1 ? " tickets" : " ticket") + (report.sale_count ? ", panier moyen de " + fcfa(report.revenue / report.sale_count) : "")) +
+      columns(bucket(report.series), "Ventes en FCFA") + '</section>' +
+    '<div class="split"><section class="panel">' + titlebar("Du chiffre d’affaires au résultat") + '<dl class="ledger wide">' +
+      line("Ventes avant remise", fcfa(report.gross_sales)) + line("Remises accordées", minus(report.discounts)) + line("Coût des produits vendus", minus(report.cost_of_sales)) +
+      line("Marge brute", fcfa(report.gross_margin), "sum") + line("Dépenses", minus(report.expenses_total)) + line("Résultat estimé", fcfa(report.result), "sum total") + '</dl></section>' +
+    '<section class="panel">' + titlebar("Argent encaissé et dépensé") + '<ul class="shares">' + (income.map(([method, amount]) => '<li><span>' + esc(method) + '</span><b>' + esc(fcfa(amount)) + '</b>' + share(amount, incomeTotal) + '</li>').join("") ||
+      '<li class="quiet">Aucun encaissement sur cette période.</li>') + '</ul><dl class="ledger wide">' + line("Total encaissé", fcfa(report.collected), "sum") + line("Achats de produits", minus(report.purchases_total)) +
+      line("Dépenses", minus(report.expenses_total)) + line("Retraits", minus(report.withdrawals_total)) + line("Mouvement net", fcfa(report.net_flow), "sum total") + '</dl></section></div></div>' +
+    '<div data-panel="analysis"><section class="panel">' + titlebar("Rentabilité par produit", "Marge après remises, du produit le plus rentable au moins rentable") +
+      table(["Produit", "Vendus", "Ventes", "Marge", "Taux"], detail.products, p => td('<strong>' + esc(p.name) + '</strong>', "wrap-cell") + td(number.format(p.units), "numeric") +
+        td(esc(fcfa(p.revenue)), "numeric") + td('<strong>' + esc(fcfa(p.margin)) + '</strong>', "numeric") + td(p.rate === null ? "—" : p.rate + " %", "numeric"), "Aucune vente sur la période.") + '</section>' +
+    '<div class="split"><section class="panel">' + titlebar("Ventes par jour de la semaine") + '<ul class="shares">' + ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"].map((name, i) =>
+      '<li><span>' + name + '</span><b>' + esc(fcfa(detail.weekdays[i])) + '</b><span class="track' + (best && detail.weekdays[i] === best ? " best" : "") + '"><i data-w="' + (best ? detail.weekdays[i] / best * 100 : 0).toFixed(1) + '"></i></span></li>').join("") + '</ul></section>' +
+    '<section class="panel">' + titlebar("Meilleures clientes") + (detail.clients.length ? '<ol class="ranking">' + detail.clients.map(c => '<li><button type="button" data-action="client-account" data-id="' + c.id + '">' + avatar(c.name) +
+      '<span><strong>' + esc(c.name) + '</strong><small>' + number.format(c.count) + (c.count > 1 ? " achats" : " achat") + '</small></span><b>' + esc(fcfa(c.total)) + '</b></button></li>').join("") + '</ol>' :
+      '<p class="quiet">Aucune vente liée à une cliente.</p>') + (detail.walkin ? '<p class="quiet">Clientes de passage : ' + esc(fcfa(detail.walkin)) + '</p>' : '') + '</section></div>' +
+    '<section class="panel">' + titlebar("Dépenses par catégorie") + '<ul class="shares">' + (report.expense_categories.map(([category, amount]) => '<li><span>' + esc(category) + '</span><b>' + esc(fcfa(amount)) + '</b>' + share(amount, report.expenses_total) + '</li>').join("") ||
+      '<li class="quiet">Aucune dépense sur cette période.</li>') + '</ul></section></div>' +
+    '<section class="panel table-panel" data-panel="journal">' + titlebar("Journal financier", "Le fichier CSV reprend la période et les filtres.") +
+    '<div class="toolbar">' + field("Type d’opération", pick("finance-kind", [["", "Tous les types"], ...Object.entries(journalTypes)], kind, 'id="finance-kind"')) +
+    field("Statut", pick("finance-status", [["", "Tous les statuts"], ["valid", "Validées"], ["canceled", "Annulées"]], status, 'id="finance-status"')) +
     '<span id="finance-export">' + link("Exporter le CSV", financeExportUrl(), "secondary", "download") + '</span></div>' +
-    '<div id="finance-journal" aria-live="polite">' + financeJournal(report) + '</div></section>' +
-    '<div class="split finance-breakdown" data-panel="analysis"><section class="panel table-panel">' + titlebar("Dépenses par catégorie") +
-    table(["Catégorie", "Montant"], report.expense_categories, ([category, amount]) =>
-      td('<strong>' + esc(category) + '</strong>' + share(amount, report.expenses_total, "gold"), "wrap-cell") + td(esc(fcfa(amount)), "numeric"),
-      "Aucune dépense validée sur cette période.") + '</section>' +
-    '<section class="panel table-panel">' + titlebar("Produits les plus vendus", "Classés par unités vendues") +
-    table(["Produit", "Unités", "Ventes avant remise"], report.top, item =>
-      td('<strong>' + esc(item.name) + '</strong>' + share(item.quantity, topUnits, "violet"), "wrap-cell") + td(number.format(item.quantity), "numeric") +
-      td(esc(fcfa(item.gross)), "numeric"), "Aucune vente sur la période.") + '</section></div>';
+    '<div id="finance-journal" aria-live="polite">' + financeJournal(report) + '</div></section>';
 }
 
 function financeRange(preset) {
   const month = initialPeriod();
   if (preset === "today") return {start: month.end, end: month.end};
+  if (preset === "week") return {start: dayOffset(month.end, -6), end: month.end};
+  if (preset === "year") return {start: month.end.slice(0, 4) + "-01-01", end: month.end};
   if (preset === "previous") {
     const last = dayOffset(month.start, -1);
     return {start: last.slice(0, 8) + "01", end: last};
@@ -851,25 +491,27 @@ function setFinancePeriod(preset) {
 }
 
 function renderSettings() {
-  const values = state.data.settings;
-  return heading("Paramètres", "Gérez les coordonnées de votre boutique et vos copies de sauvegarde.") +
-    '<section class="panel settings-identity">' + titlebar("Identité de la boutique", "Ces informations figurent sur vos prochains tickets.") +
-    '<div class="identity-layout"><form class="form-grid" id="settings-form">' + field("Nom de la boutique", input("shop", values.shop, 'required maxlength="100"'), true) +
-    field("Téléphone", input("phone", values.phone, 'type="tel" maxlength="50"'), true) +
-    field("Adresse", input("address", values.address, 'maxlength="200"'), true) +
-    '<div class="form-error" role="alert" hidden></div><div class="form-footer">' +
-    '<button type="submit" class="btn primary">Enregistrer</button></div></form>' +
-    '<figure class="ticket-preview"><figcaption>' + icon("receipt") + 'Aperçu de l’en-tête du ticket</figcaption>' +
-    '<div class="ticket-paper"><strong id="preview-shop">' + esc(values.shop) + '</strong><span id="preview-details">' +
-    esc([values.address, values.phone].filter(Boolean).join(" · ")) + '</span><span class="ticket-paper-label">Ticket de vente</span></div></figure></div></section>' +
-    '<div class="settings-files"><section class="panel settings-file-card"><span class="settings-icon">' + icon("download") + '</span>' +
-    titlebar("Sauvegarder la boutique", "Téléchargez une copie complète à conserver sur un autre appareil ou support.") +
-    '<div class="actions">' + link("Télécharger la sauvegarde", "/api/backup", "primary", "download") +
-    button("Protéger le stockage", "protect-storage", {style: "subtle"}) + '</div></section>' +
-    '<section class="panel settings-file-card"><span class="settings-icon restore-icon">' + icon("clock") + '</span>' +
-    titlebar("Restaurer une copie", "La restauration remplace les données de cet appareil. Une copie de sécurité locale est conservée.") +
-    '<div class="actions">' + button("Restaurer une copie", "restore") +
-    link("Copie avant restauration", "/api/before-restore", "subtle", "download") + '</div></section></div>';
+  const values = state.data.settings, {backup} = state.data;
+  const theme = document.documentElement.dataset.choice || "system";
+  return heading("Paramètres", "") +
+    '<section class="panel">' + titlebar("Votre boutique", "Ces informations figurent sur vos tickets.") +
+    '<div class="identity"><form class="form-grid" id="settings-form">' + field("Nom de la boutique", input("shop", values.shop, 'required maxlength="100"'), true) +
+    field("Téléphone", input("phone", values.phone, 'type="tel" maxlength="50"')) + field("Adresse", input("address", values.address, 'maxlength="200"')) +
+    field("Objectif de ventes par mois (FCFA)", input("goal", values.goal || "", 'type="number" min="0" max="1000000000" step="1" inputmode="numeric" placeholder="Ex. 500000"'), true) +
+    '<div class="form-error" role="alert" hidden></div><div class="form-footer"><button type="submit" class="btn primary">Enregistrer</button></div></form>' +
+    '<figure class="ticket-preview"><figcaption>Aperçu du ticket</figcaption>' +
+    '<div class="paper"><strong id="preview-shop">' + esc(values.shop) + '</strong><span id="preview-details">' +
+    esc([values.address, values.phone].filter(Boolean).join(", ")) + '</span><hr><span>2 × Savon karité pur</span><span>3 000 FCFA</span></div></figure></div></section>' +
+    '<div class="split"><section class="panel" id="backup-panel">' + titlebar("Sauvegarde", "Vos données sont uniquement sur cet appareil. Gardez une copie ailleurs chaque semaine.") +
+    '<p class="backup-state ' + (backup.last && (backup.days < 7 || !backup.pending) ? "good" : "warn") + '">' + icon(backup.last ? "shield" : "alert") + '<span><strong>' + (backup.last ? "Dernière copie le " + esc(pretty(backup.last)) : "Aucune copie enregistrée") + '</strong><small>' +
+    (backup.pending ? number.format(backup.pending) + (backup.pending > 1 ? " opérations" : " opération") + (backup.last ? " depuis" : " à protéger") : "Tout est sauvegardé") + '</small></span></p>' +
+    '<div class="actions">' + button("Sauvegarder", "backup", {style: "primary", icon: "shield"}) + button("Protéger le stockage", "protect-storage", {style: "subtle"}) + '</div></section>' +
+    '<section class="panel">' + titlebar("Restaurer une copie", "Remplace les données de cet appareil. La version actuelle est conservée par sécurité.") +
+    '<div class="actions">' + button("Restaurer une copie", "restore") + link("Copie avant restauration", "/api/before-restore", "subtle", "download") + '</div></section>' +
+    '<section class="panel">' + titlebar("Apparence") + '<div class="segments" role="group" aria-label="Thème">' + [["system", "Automatique"], ["light", "Clair"], ["dark", "Sombre"]].map(([key, label]) =>
+      '<button type="button" data-theme-choice="' + key + '" aria-pressed="' + (key === theme) + '">' + label + '</button>').join("") + '</div></section>' +
+    '<section class="panel">' + titlebar("Application", "Version " + state.data.version + ". Installez-la pour l’ouvrir depuis l’écran d’accueil, même sans Internet.") +
+    '<div class="actions">' + button("Installer l’application", "install", {icon: "download"}) + '</div></section></div>';
 }
 
 async function refresh() {
@@ -877,63 +519,46 @@ async function refresh() {
   navigation();
 }
 
+// Dessine la rubrique courante. quiet conserve l’affichage pendant le rechargement.
 async function render(quiet = false) {
-  const view = ++state.view;
-  const page = state.page;
-  const dashboard = page === "dashboard";
-  if (dashboard) {
-    if (main.dataset.page !== page) main.innerHTML = dashboardShell();
-
-  } else if (!quiet) {
-    main.innerHTML = '<div class="initial" role="status">Chargement…</div>';
-  }
+  const view = ++state.view, page = state.page;
+  if (!quiet || main.dataset.page !== page) main.innerHTML = '<div class="initial" role="status">Chargement…</div>';
   main.dataset.page = page;
+  const pages = {
+    dashboard: async () => renderHome(await api("/api/home")),
+    sell: renderSell, products: renderProducts, contacts: renderContacts, settings: renderSettings,
+    replenish: async () => {
+      state.replenishment = await api("/api/replenishment");
+      return renderReplenishment(state.replenishment);
+    },
+    stock: async () => {
+      const [report, movements] = await Promise.all([api("/api/report?" + queryPeriod(currentPeriod(page))),
+        api("/api/movements?" + new URLSearchParams(state.stockFilter ? {product_id: state.stockFilter} : {}))]);
+      return renderStock(movements, report);
+    },
+    cash: async () => {
+      const [report, drawer] = await Promise.all([api("/api/report?" + queryPeriod(currentPeriod(page))),
+        api("/api/drawer?" + new URLSearchParams({day: drawerDay || state.data.today}))]);
+      currentDrawer = drawer;
+      return renderCash(report);
+    },
+    expenses: async () => renderExpenses(await api("/api/report?" + queryPeriod(currentPeriod(page)))),
+    reports: async () => {
+      const period = queryPeriod(currentPeriod(page));
+      const [report, detail] = await Promise.all([api("/api/report?" + period), api("/api/insights?" + period)]);
+      state.finance.report = report;
+      return renderReports(report, detail);
+    }
+  };
   try {
-    let html;
-    if (page === "products") html = renderProducts();
-    else if (page === "contacts") html = renderContacts();
-    else if (page === "settings") html = renderSettings();
-    else if (page === "replenish") {
-      const items = await api("/api/replenishment");
-      if (view !== state.view) return;
-      state.replenishment = items;
-      html = renderReplenishment(items);
-    }
-    else {
-      const period = dashboard ?
-        {start: dayOffset(state.data.today, -6), end: state.data.today} : currentPeriod(page);
-      const request = api("/api/report?" + queryPeriod(period));
-      if (page === "stock") {
-        const [report, movements] = await Promise.all([request, api("/api/movements?" +
-          new URLSearchParams(state.stockFilter ? {product_id: state.stockFilter} : {}))]);
-        html = renderStock(movements, report);
-      } else {
-        const report = await request;
-        if (view !== state.view) return;
-        if (page === "cash") {
-          const drawer = await api("/api/drawer?" + new URLSearchParams({day: drawerDay || state.data.today}));
-          if (view !== state.view) return;
-          currentDrawer = drawer;
-        }
-        if (page === "reports") state.finance.report = report;
-        html = {dashboard: dashboardActivity, cash: renderCash, expenses: renderExpenses, reports: renderReports}[page](report);
-      }
-    }
+    const html = await pages[page]();
     if (view !== state.view) return;
-    if (dashboard) {
-      const activity = document.getElementById("home-live");
-      activity.innerHTML = html;
-      activity.setAttribute("aria-busy", "false");
-    } else {
-      main.innerHTML = html;
-      if (workspaceViews[page]) displayView(page);
-    }
+    main.innerHTML = html;
+    if (workspaceViews[page]) displayView(page);
   } catch (error) {
     if (view !== state.view) return;
-    const target = dashboard ? document.getElementById("home-live") : main;
-    target.innerHTML = '<section class="panel load-error">' + empty("L’activité n’a pas pu être chargée.", error.message) +
-      '<div class="actions">' + button("Réessayer", "reload") + '</div></section>';
-    if (dashboard) target.setAttribute("aria-busy", "false");
+    main.innerHTML = '<section class="panel">' + empty("La page n’a pas pu être chargée.", error.message) +
+      '<div class="actions centered-actions">' + button("Réessayer", "reload") + '</div></section>';
   }
 }
 
@@ -961,75 +586,6 @@ function navigate(event) {
     }
   }
 }
-
-function showDialog(title, body, wide = false) {
-  dialog.classList.toggle("wide", wide);
-  dialog.innerHTML = '<div class="dialog-head"><h2 id="dialog-title">' + esc(title) +
-    '</h2><button type="button" class="icon-button" aria-label="Fermer" data-action="close-dialog">' +
-    icon("close") + '</button></div><div class="dialog-body">' + body + '</div>';
-  if (!dialog.open) dialog.showModal();
-  else dialog.querySelector('.dialog-head button').focus();
-}
-
-function formHtml(fields, label, danger = false) {
-  return '<form class="form-grid">' + fields + '<div class="form-error" role="alert" hidden></div>' +
-    '<div class="form-footer"><button type="button" data-action="close-dialog" class="btn secondary">Fermer</button>' +
-    '<button type="submit" class="btn ' + (danger ? "danger" : "primary") + '">' + esc(label) +
-    '</button></div></form>';
-}
-
-function formError(form, message) {
-  const error = form.querySelector(".form-error");
-  error.textContent = message;
-  error.hidden = !message;
-}
-
-function dialogForm({title, fields, label, submit, message, danger = false, wide = false, after}) {
-  showDialog(title, formHtml(fields, label, danger), wide);
-  const form = dialog.querySelector("form");
-  let saving = false;
-  form.addEventListener("input", () => { form.dataset.dirty = "true"; });
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (saving) return;
-    saving = true;
-    const submitButton = form.querySelector('[type="submit"]');
-    submitButton.disabled = true;
-    formError(form, "");
-    try {
-      const result = await submit(new FormData(form), form);
-      dialog.close();
-      toast(typeof message === "function" ? message(result) : message);
-      try {
-        await refresh();
-        await render(true);
-        if (after) after(result);
-      } catch (error) {
-        toast("L’opération est enregistrée. Rechargez la page pour actualiser les données.", true);
-      }
-    } catch (error) {
-      formError(form, error.message);
-    } finally {
-      saving = false;
-      submitButton.disabled = false;
-    }
-  });
-  return form;
-}
-
-function closeDialog() {
-  const form = dialog.querySelector("form");
-  if (form?.querySelector('[type="submit"]:disabled')) return;
-  if (form?.dataset.dirty && !confirm("Fermer et perdre la saisie en cours ?")) return;
-  dialog.close();
-}
-
-dialog.addEventListener("cancel", event => {
-  event.preventDefault();
-  closeDialog();
-});
-
-const formObject = form => Object.fromEntries(form.entries());
 
 async function preparePhoto(file) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 15 * 1024 * 1024)
@@ -1119,11 +675,11 @@ function toggleProduct(id) {
     message: item.active ? "Produit archivé." : "Produit réactivé."});
 }
 
-function editContact(id) {
+function editContact(id, forced) {
   const item = state.data.contacts.find(p => p.id === id) || {};
-  const kind = item.kind || state.contactKind;
-  const label = kind === "client" ? "client" : "fournisseur";
-  dialogForm({title: (id ? "Modifier le " : "Ajouter un ") + label,
+  const kind = item.kind || forced || state.contactKind;
+  const label = kind === "client" ? "une cliente" : "un fournisseur";
+  dialogForm({title: id ? "Modifier la fiche" : "Ajouter " + label,
     fields: field("Nom", input("name", item.name, 'maxlength="120" required'), true) +
       field("Téléphone", input("phone", item.phone, 'type="tel" maxlength="40"'), true) +
       field("Note", '<textarea name="note" maxlength="300">' + esc(item.note) + '</textarea>', true) +
@@ -1214,11 +770,14 @@ function openOffer(id) {
   chat.addEventListener("click", () => { if (chat.hasAttribute("href")) confirmBox.hidden = false; });
   editor.addEventListener("input", () => { form.dataset.dirty = "true"; updateLink(); });
   preview.querySelector("[data-revise]").addEventListener("click", () => {
-    if (editor.value !== draft.message && !confirm("Revenir à l’offre et remplacer le texte personnalisé ?")) return;
-    delete form.dataset.dirty;
-    preview.hidden = true;
-    form.hidden = false;
-    form.elements.clientId.focus();
+    const back = () => {
+      delete form.dataset.dirty;
+      preview.hidden = true;
+      form.hidden = false;
+      form.elements.clientId.focus();
+    };
+    if (editor.value === draft.message) back();
+    else askInline("Revenir à l’offre et remplacer le texte personnalisé ?", "Remplacer le texte", back);
   });
 }
 
@@ -1257,7 +816,6 @@ function restore() {
     },
     message: "Sauvegarde restaurée. La copie précédente a été conservée."});
 }
-
 
 const orderLabels = {
   sale: ["Nouvelle vente", "Valider la vente", "Vente enregistrée."],
@@ -1302,7 +860,7 @@ function orderForm(kind, initialLines = [], ticket = null) {
         field("Échéance (facultative)", input("due", ticket?.credit?.due || "", 'type="date"')) +
         field("Paiement reçu par", pick("method", state.data.payments.map(p => [p, p]), ticket?.method || state.data.payments[0])) : "") +
       (kind === "purchase" ? paymentField("Achat payé depuis") : "") +
-      (!adjust ? field(sale ? "Client" : "Fournisseur", pick("contact_id", [["", sale ? "Client comptoir" : "Sans fournisseur"],
+      (!adjust ? field(sale ? "Client" : "Fournisseur", pick("contact_id", [["", sale ? "Cliente de passage" : "Sans fournisseur"],
         ...people.map(p => [p.id, p.name])].filter(([id]) => !paidLater || id === ticket.contact_id), ticket?.contact_id ?? "")) : "") +
       field(adjust ? "Motif de l’ajustement" : "Note", '<textarea name="note" maxlength="300" ' +
         (adjust ? 'required placeholder="Ex. inventaire physique, casse"' : '') + '>' + esc(ticket?.note) + '</textarea>', true) +
@@ -1418,22 +976,22 @@ function receipt(item) {
   const adjust = item.kind === "adjust";
   const title = {sale: "Ticket de vente", purchase: "Détail de l’achat", adjust: "Ajustement de stock"}[item.kind];
   const settings = sale ? {shop: item.shop, phone: item.shop_phone, address: item.shop_address} : state.data.settings;
-  const subtitle = [settings.address, settings.phone].filter(Boolean).join(" · ");
+  const subtitle = [settings.address, settings.phone].filter(Boolean).join(", ");
   const itemTable = table(adjust ? ["Produit", "Variation"] : ["Produit", "Qté", "Prix unitaire", "Montant"],
     item.lines, line =>
       td('<strong>' + esc(line.name) + '</strong><span class="item-sub">' + esc(line.sku) +
-        (adjust ? '' : '<span class="line-detail"> · ' + number.format(line.quantity) + ' × ' + esc(fcfa(line.unit)) + '</span>') + '</span>', "wrap-cell") +
+        (adjust ? '' : '<span class="line-detail">' + number.format(line.quantity) + ' × ' + esc(fcfa(line.unit)) + '</span>') + '</span>', "wrap-cell") +
       td(number.format(line.quantity), "numeric") +
       (adjust ? "" : td(esc(fcfa(line.unit)), "numeric") + td(esc(fcfa(line.unit * line.quantity)), "numeric")),
     "Aucun produit.", "", {compact: true, className: "receipt-lines"});
   const cancellation = item.canceled_at ?
     '<p class="form-error">' + esc("Annulée le " + pretty(item.canceled_at.slice(0, 10)) + " · " + item.cancel_reason) + '</p>' : "";
   showDialog(title + " " + item.number,
-    '<div class="receipt"><div class="receipt-title"><span class="receipt-mark">' + icon(sale ? "receipt" : "box") + '</span><h3>' + esc(settings.shop) + '</h3>' +
+    '<div class="receipt"><div class="receipt-title"><h3>' + esc(settings.shop) + '</h3>' +
     (subtitle ? '<p>' + esc(subtitle) + '</p>' : "") +
     '<p class="muted">' + esc(title + " " + item.number) + '</p></div>' +
     '<div class="receipt-meta"><span>' + esc(pretty(item.day)) + '</span>' +
-    (sale ? '<span>' + esc(item.contact_name || "Client comptoir") + '</span><span>' + esc(item.method) + '</span>' :
+    (sale ? '<span>' + esc(item.contact_name || "Cliente de passage") + '</span><span>' + esc(item.method) + '</span>' :
       item.contact_name ? '<span>' + esc(item.contact_name) + '</span>' : '') +
     '</div>' + cancellation + itemTable +
     (item.note ? '<p class="substat">' + esc(item.note) + '</p>' : "") +
@@ -1441,15 +999,15 @@ function receipt(item) {
     (adjust ? "" : '<div class="order-total"><span>' + (sale ? "Total de la vente" : "Total de l’achat") +
       '</span><strong>' + esc(fcfa(item.total)) + '</strong></div>') +
     (item.credit ? creditDetails(item) : "") +
-    (item.edits?.length ? '<p class="substat">Dernière modification le ' + esc(pretty(item.edits.at(-1).day)) +
+    (item.edits?.length ? '<p class="substat edited">Dernière modification le ' + esc(pretty(item.edits.at(-1).day)) +
       ' · Total avant correction : ' + esc(fcfa(item.edits.at(-1).before.total)) + '</p>' : "") +
     (sale ? '<p class="receipt-thanks">Merci pour votre achat et à bientôt !</p>' : '') + '</div>' +
     '<div class="actions dialog-actions no-print">' +
     (sale && !item.canceled_at ? button("Modifier la vente", "edit-sale", {id:item.id}) : "") +
-    (sale && item.contact_id && !item.canceled_at ? button("Offre WhatsApp", "whatsapp-offer", {id: item.contact_id}) : "") +
     (item.credit && remaining(item) ? button("Enregistrer un règlement", "settle-sale", {id: item.id}) : "") +
     (sale && !item.canceled_at ? button("Annuler la vente", "cancel-sale", {id: item.id, style: "danger"}) : '') +
-    (!adjust ? button("Imprimer", "print", {icon: "print", style: "primary"}) : '') + '</div>', true);
+    (!adjust ? button("Imprimer", "print", {icon: "print"}) : '') +
+    (sale && !item.canceled_at ? chatLink("Envoyer sur WhatsApp", whatsappLink(state.data.contacts.find(c => c.id === item.contact_id)?.phone, ticketMessage(item)), "primary") : '') + '</div>', false);
 }
 
 function cancelSale(id) {
@@ -1509,20 +1067,20 @@ function creditDetails(sale) {
 async function clientAccount(id) {
   const client = state.data.contacts.find(c => c.id === id);
   const {credits, purchases, offers, due, total} = await api("/api/client-summary?id=" + id);
+  const row = state.data.clients[id];
   const status = due < state.data.today ? "En retard" : due === state.data.today ? "Aujourd’hui" : "";
   const open = credits.filter(s => s.balance > 0);
-  showDialog(client.name, '<div class="client-identity">' + avatar(client.name) + '<div><strong>' + esc(client.name) +
-    '</strong><span class="item-sub">' + esc([phoneDisplay(client.phone), client.note].filter(v => v && v !== "—").join(" · ") || "Cliente") +
-    '</span></div>' + (client.offers === true ? badge("Offres acceptées", "good") : "") + '</div>' +
-    '<div class="client-summary"><div><small>Reste à payer</small><strong>' +
-    esc(fcfa(total)) + '</strong></div><div><small>Prochaine échéance</small><strong>' +
-    (due ? esc(pretty(due)) : '<span class="no-date">Aucune date prévue</span>') + '</strong>' + (status ? badge(status, "warn") : "") + '</div></div>' +
-    '<div class="actions client-actions">' + (open.length ? button("Enregistrer un règlement",
-      open.length === 1 ? "settle-sale" : "choose-ticket", {id:open.length === 1 ? open[0].id : id, style:"primary"}) : "") +
-    button("Préparer une offre", "whatsapp-offer", {id, icon:"cart"}) + '</div>' +
-    titlebar("Derniers achats") + table(["Date", "Articles", "Total", "Ticket"], purchases, s =>
-      td(esc(pretty(s.day))) + td(esc(s.articles), "wrap-cell") + td(esc(fcfa(s.total)), "numeric") +
-      td(button("Voir le ticket", "detail", {id:s.id, small:true})), "Aucun achat enregistré.") +
+  showDialog("Fiche cliente", '<div class="client-identity">' + avatar(client.name) + '<div><h3>' + esc(client.name) +
+    '</h3><p>' + esc([phoneDisplay(client.phone), client.note].filter(v => v && v !== "—").join(", ") || "Téléphone à renseigner") + '</p></div>' +
+    (row?.segment === "loyal" ? badge("Fidèle", "good") : row?.segment === "dormant" ? badge("À relancer") : "") + '</div>' +
+    figures([stat("Total des achats", fcfa(row?.total || 0), row ? number.format(row.count) + (row.count > 1 ? " achats" : " achat") : "Aucun achat"),
+      stat("Dernier achat", row ? pretty(row.last) : "—"),
+      stat("Reste à payer", fcfa(total), total ? (due ? "Échéance : " + pretty(due) + (status ? " (" + status.toLowerCase() + ")" : "") : "Sans date prévue") : "Tout est réglé", {tone: total ? "bad" : ""})]) +
+    '<div class="actions client-actions">' + (open.length ? button("Encaisser un règlement",
+      open.length === 1 ? "settle-sale" : "choose-ticket", {id:open.length === 1 ? open[0].id : id, style:"primary"}) + reminderLink(client.name, client.phone, open) : "") +
+    button("Préparer une offre", "whatsapp-offer", {id, icon:"chat"}) + button("Modifier la fiche", "edit-contact", {id, style: "subtle"}) + '</div>' +
+    titlebar("Derniers achats") + table(["Date", "Articles", "Total"], purchases, s =>
+      td(button(shortDate.format(new Date(s.day)), "detail", {id: s.id, style: "text"})) + td(esc(s.articles), "wrap-cell") + td(esc(fcfa(s.total)), "numeric"), "Aucun achat enregistré.") +
     titlebar("Tickets à crédit") +
     table(["Ticket", "Échéance", "Montant", "Solde", "Actions"], credits, s =>
       td(esc(s.number)) + td(s.due ? esc(pretty(s.due)) : "—") + td(esc(fcfa(s.total))) +
@@ -1551,7 +1109,7 @@ async function settleTicket(id) {
         {...formObject(form), request_key, amount: Number(form.get("amount"))}), message: "Règlement enregistré.", after: receipt});
 }
 
-const commands = {
+Object.assign(commands, {
   "edit-sale": async id => {
     const ticket = await api("/api/operations/" + id);
     await refresh();
@@ -1569,6 +1127,18 @@ const commands = {
       s => td(esc(s.number)) + td(s.due ? esc(pretty(s.due)) : "Sans date") + td(esc(fcfa(s.balance)), "numeric") +
       td(button("Régler ce ticket", "settle-sale", {id:s.id, small:true})), "Tous les tickets sont soldés."), true);
   },
+  "new-client": () => editContact(undefined, "client"),
+  "drawer-open-today": async () => {
+    drawerDay = "";
+    currentDrawer = await api("/api/drawer?" + new URLSearchParams({day: state.data.today}));
+    editDrawer("open");
+  },
+  "open-replenish": () => { location.hash = "replenish"; },
+  "set-goal": () => dialogForm({title: "Objectif de ventes du mois", label: "Enregistrer l’objectif", message: "Objectif enregistré.",
+    fields: field("Montant à atteindre chaque mois (FCFA)", input("goal", state.data.settings.goal || "", 'type="number" min="1" max="1000000000" step="1" inputmode="numeric" required'), true),
+    submit: form => api("/api/settings", {...state.data.settings, goal: Number(form.get("goal"))})}),
+  backup, "share-catalog": shareCatalog, install: installApp,
+  "print-report": () => window.print(),
   "home-tickets": () => {
     selectedView.cash = "tickets";
     state.ticketQuery = "";
@@ -1578,7 +1148,7 @@ const commands = {
   "open-inventory": () => { selectedView.stock = "inventory"; state.inventoryQuery = ""; state.inventoryLevel = ""; location.hash = "stock"; },
   "whatsapp-offer": openOffer,
   "offer-contacts": () => { dialog.close(); state.contactKind = "client"; if (state.page === "contacts") render(); else location.hash = "contacts"; },
-  "offer-add-client": () => { state.contactKind = "client"; editContact(); },
+  "offer-add-client": () => editContact(undefined, "client"),
   "client-account": clientAccount, "settle-sale": settleTicket,
   "drawer-open": () => editDrawer("open"), "drawer-close": () => editDrawer("close"),
   "drawer-withdraw": () => editDrawer("withdraw"), "drawer-classify": () => editDrawer("classify"),
@@ -1591,7 +1161,8 @@ const commands = {
   "finance-today": () => setFinancePeriod("today"),
   "finance-month": () => setFinancePeriod("month"),
   "finance-previous": () => setFinancePeriod("previous"),
-  "new-sale": () => orderForm("sale"),
+  "finance-week": () => setFinancePeriod("week"), "finance-year": () => setFinancePeriod("year"),
+  "new-sale": () => { if (dialog.open) dialog.close(); location.hash = "sell"; },
   "new-purchase": () => orderForm("purchase"),
   "new-adjust": () => orderForm("adjust"),
   "cancel-sale": cancelSale, detail: async id => receipt(await api("/api/operations/" + id)),
@@ -1601,7 +1172,46 @@ const commands = {
     toast(saved ? "Stockage persistant activé sur cet appareil." : "Le navigateur gère la conservation. Garde une sauvegarde.");
   },
   reload: async () => { await refresh(); await render(); }
+});
+
+// Sauvegarde : partage du téléphone (WhatsApp, Drive, e-mail) si possible, sinon téléchargement
+async function backup() {
+  const file = await window.byaLocal.backupAsFile();
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({files: [file]})) {
+    try { await navigator.share({files: [file], title: "Sauvegarde " + state.data.settings.shop}); }
+    catch (error) {
+      if (error.name === "AbortError") return;
+      await window.byaLocal.download("/api/backup");
+    }
+    await api("/api/backup-done", {});
+  } else await window.byaLocal.download("/api/backup");
+  await refresh();
+  if (state.page === "settings" || state.page === "dashboard") await render(true);
+  toast("Copie de la boutique créée. Gardez-la en lieu sûr.");
+}
+
+function shareCatalog() {
+  const message = catalogMessage(state.data.products, state.data.settings);
+  showDialog("Partager le catalogue", field("Message à envoyer", '<textarea id="catalog-text" rows="12"></textarea>', true) +
+    '<div class="actions dialog-actions">' + button("Copier", "copy-catalog") + chatLink("Ouvrir WhatsApp", whatsappLink("", message), "primary") + '</div>');
+  const editor = dialog.querySelector("textarea"), chat = dialog.querySelector("a.btn");
+  editor.value = message;
+  editor.addEventListener("input", () => { chat.href = whatsappLink("", editor.value); });
+}
+commands["copy-catalog"] = async () => {
+  await navigator.clipboard.writeText(dialog.querySelector("textarea").value);
+  toast("Catalogue copié.");
 };
+
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", event => { event.preventDefault(); installPrompt = event; });
+async function installApp() {
+  if (matchMedia("(display-mode: standalone)").matches) { toast("L’application est déjà installée."); return; }
+  if (installPrompt) { await installPrompt.prompt(); installPrompt = null; return; }
+  showDialog("Installer l’application", '<dl class="howto"><dt>Sur iPhone, avec Safari</dt><dd>Touchez Partager, puis « Sur l’écran d’accueil ».</dd>' +
+    '<dt>Sur Android, avec Chrome</dt><dd>Touchez le menu ⋮, puis « Ajouter à l’écran d’accueil » et « Installer ».</dd>' +
+    '<dt>Sur ordinateur, avec Chrome ou Edge</dt><dd>Cliquez sur l’icône d’installation à droite de la barre d’adresse.</dd></dl>');
+}
 
 document.addEventListener("click", async event => {
   const exportButton = event.target.closest("[data-download]");
@@ -1634,11 +1244,17 @@ for (const control of menuControls) {
 
 document.getElementById("nav-shade").addEventListener("click", () => setMenu(false, true));
 document.getElementById("close-menu").addEventListener("click", () => setMenu(false, true));
-document.getElementById("mobile-pages").addEventListener("click", event => {
-  if (event.target.closest('a[href="#contacts"]') && state.contactKind !== "client") {
-    state.contactKind = "client";
+main.addEventListener("click", event => {
+  const theme = event.target.closest("[data-theme-choice]"), kind = event.target.closest("[data-kind]");
+  if (theme) {
+    window.byaTheme(theme.dataset.themeChoice);
+    for (const other of main.querySelectorAll("[data-theme-choice]")) other.setAttribute("aria-pressed", String(other === theme));
+  }
+  if (kind) {
+    state.contactKind = kind.dataset.kind;
     state.contactQuery = "";
-    if (state.page === "contacts") render(true);
+    state.contactFilter = "all";
+    render(true).then(() => main.querySelector('[data-kind="' + state.contactKind + '"]').focus());
   }
 });
 document.getElementById("sidebar").addEventListener("click", event => {
@@ -1658,7 +1274,7 @@ main.addEventListener("input", event => {
   const form = event.target.form;
   if (form?.id === "settings-form") {
     document.getElementById("preview-shop").textContent = form.elements.shop.value.trim();
-    document.getElementById("preview-details").textContent = [form.elements.address.value.trim(), form.elements.phone.value.trim()].filter(Boolean).join(" · ");
+    document.getElementById("preview-details").textContent = [form.elements.address.value.trim(), form.elements.phone.value.trim()].filter(Boolean).join(", ");
   }
   if (event.target.id === "contact-search") {
     state.contactQuery = event.target.value;
@@ -1699,13 +1315,8 @@ main.addEventListener("change", event => {
     else state.productStatus = value;
     document.getElementById("product-results").innerHTML = productRows();
   }
-  if (id === "contact-kind") {
-    state.contactKind = value;
-    state.contactQuery = "";
-    render(true).then(() => document.getElementById("contact-kind")?.focus());
-  }
-  if (id === "contact-balance") {
-    state.withBalance = value === "open";
+  if (id === "contact-filter") {
+    state.contactFilter = value;
     document.getElementById("contact-results").innerHTML = contactRows();
   }
   if (id === "stock-filter") {
@@ -1750,7 +1361,7 @@ main.addEventListener("submit", async event => {
     form.querySelector('[type="submit"]').disabled = true;
     formError(form, "");
     try {
-      state.data.settings = await api("/api/settings", formObject(fields));
+      state.data.settings = await api("/api/settings", {...formObject(fields), goal: Number(fields.get("goal")) || 0});
       navigation();
       toast("Paramètres enregistrés.");
     } catch (error) {
@@ -1761,9 +1372,16 @@ main.addEventListener("submit", async event => {
   }
 });
 
+Object.assign(hooks, {refresh, render, receipt});
+
+// Nouvelle version téléchargée : proposée sans interrompre la saisie
+function offerUpdate() {
+  if (window.byaUpdate) toast("Une nouvelle version est prête.", false, {label: "Mettre à jour", run: window.byaUpdate, sticky: true});
+}
+window.addEventListener("bya-update", offerUpdate);
 window.addEventListener("hashchange", navigate);
 navigate();
-refresh().then(() => render()).catch(error => {
+refresh().then(() => render()).then(offerUpdate).catch(error => {
   main.innerHTML = empty("Impossible d’ouvrir la boutique.", error.message) +
     '<div class="actions">' + button("Réessayer", "reload") + '</div>';
 });
