@@ -1,5 +1,5 @@
 // Caisse tactile : on touche les produits, le panier se remplit, puis on encaisse.
-import {activeProducts, api, commands, dialog, dialogForm, esc, fcfa, field, formError, heading, hooks, icon, input, main, number,
+import {activeProducts, api, commands, dialog, dialogForm, empty, esc, fcfa, field, formError, heading, hooks, icon, input, main, number,
   pick, productVisual, requestKey, searchText, state, toast} from "./core.js";
 
 const STORE = "bya-panier";
@@ -93,9 +93,8 @@ function update() {
 
 export function renderSell() {
   lines();
-  if (!activeProducts().length) return heading("Vendre", "") + '<section class="panel start"><h2>Votre catalogue est vide</h2>' +
-    '<p>Ajoutez un premier produit, puis enregistrez un achat pour l’avoir en stock.</p>' +
-    '<button type="button" class="btn primary" data-action="new-product">' + icon("plus") + 'Ajouter un produit</button></section>';
+  if (!activeProducts().length) return heading("Vendre", "") + empty("Votre catalogue est vide", "Ajoutez un premier produit, puis enregistrez un achat pour l’avoir en stock.",
+    '<button type="button" class="btn primary" data-action="new-product">' + icon("plus") + 'Ajouter un produit</button>');
   const categories = [...new Set(activeProducts().map(p => p.category))].sort((a, b) => a.localeCompare(b, "fr"));
   if (!categories.includes(category)) category = "";
   return '<div class="pos"><section class="pos-catalog" aria-label="Produits"><h1 class="sr">Vendre</h1><div class="pos-filter">' +
