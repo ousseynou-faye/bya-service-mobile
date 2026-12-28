@@ -27,9 +27,20 @@ Application de gestion de boutique installable depuis le navigateur. Chaque appa
 | `docs/` | Publication, vérifications et [système de design](docs/DESIGN.md) |
 | `tests/` | Vérifications locales automatisées |
 
-## Interface
+## Fonctions
 
-L’interface suit un système de design documenté dans [docs/DESIGN.md](docs/DESIGN.md) : couleurs, typographie, composants, navigation mobile et thème sombre. Sur téléphone, la barre du bas donne accès au bouton central **Vendre** et les fenêtres de saisie s’ouvrent depuis le bas de l’écran.
+- **Vendre** : caisse tactile par catégorie, panier conservé en cas d’interruption, monnaie à rendre, acompte ou crédit, nouvelle cliente sans quitter la vente.
+- **Ticket** : impression ou envoi sur WhatsApp.
+- **Accueil** : ventes du jour, objectif du mois, actions à faire, meilleures ventes.
+- **Produits et stock** : fiches illustrées ou avec photo, marge, inventaire, autonomie estimée en jours, liste d’achat.
+- **Clientes** : cumul des achats, clientes fidèles ou à relancer, rappel de paiement et offres sur WhatsApp, catalogue à partager.
+- **Finances** : bilan comparé à la période précédente, rentabilité par produit, jours les plus forts, export CSV et bilan imprimable.
+- **Sauvegarde** : rappel après 7 jours, partage direct vers WhatsApp, Drive ou l’e-mail sur téléphone.
+- **Mises à jour** : à partir de la 3.0, un bouton propose d’activer la nouvelle version.
+
+![Caisse](docs/captures/vendre-ordinateur.png)
+
+Le design est décrit dans [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Développement
 

@@ -1,4 +1,4 @@
-export const VERSION = "2.14.0";
+export const VERSION = "3.0.0";
 export const PAYMENTS = ["Espèces", "Wave", "Orange Money", "Carte", "Virement"];
 export const CATEGORIES = ["Savons", "Soins du visage", "Soins du corps", "Soins des pieds", "Accessoires", "Packs", "Autres"];
 export const MAX_PRICE = 10_000_000;
@@ -107,8 +107,10 @@ export function saveContact(state, data, id) {
 }
 
 export function saveSettings(state, data) {
-  state.settings = {shop: text(data, "shop", "Nom de la boutique", 100, true),
+  const values = {shop: text(data, "shop", "Nom de la boutique", 100, true),
     phone: text(data, "phone", "Téléphone", 50), address: text(data, "address", "Adresse", 200)};
+  if (data.goal !== undefined) values.goal = integer(data.goal, "Objectif mensuel", 0, 1_000_000_000);
+  state.settings = {...state.settings, ...values};
   return state.settings;
 }
 

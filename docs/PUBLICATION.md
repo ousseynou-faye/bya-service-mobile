@@ -1,7 +1,7 @@
 # Publication et vérifications
 
 - `main` contient `app/`, la documentation et les tests. La branche de publication `gh-pages` contient le dossier `app/` à sa racine. GitHub Pages sert ces fichiers en HTTPS.
-- Conserve l’URL d’installation, l’identifiant du manifeste et le nom de la base IndexedDB lors d’une mise à jour. Incrémente la version du cache dans `app/sw.js` dès qu’un fichier mis en cache change. Ferme les anciennes fenêtres de l’application pour laisser une mise à jour en attente s’activer.
+- Conserve l’URL d’installation, l’identifiant du manifeste et le nom de la base IndexedDB lors d’une mise à jour. Incrémente la version du cache dans `app/sw.js` dès qu’un fichier mis en cache change. Depuis une version 2.x, ferme toutes les fenêtres de l’application puis rouvre-la pour activer la mise à jour. À partir de la 3.0, un bouton **Mettre à jour** s’affiche.
 - Publie uniquement les fichiers de `app/` sur la branche `gh-pages`. Les bases d’exploitation, sauvegardes et exports des boutiques restent en dehors du dépôt.
 - Vérifie que la page d’accueil se charge, que le manifeste et le script de cache répondent, et que le message **Application prête hors connexion** s’affiche. Sur chaque téléphone, ouvre l’icône en mode avion après le premier lancement, puis relis une opération de test après fermeture. Utilise un appareil de test avant une saisie réelle.
 
