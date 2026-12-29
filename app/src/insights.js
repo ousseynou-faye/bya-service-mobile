@@ -1,5 +1,5 @@
-// Indicateurs calculés à partir des opérations : accueil, clientes, prévisions et comparaisons.
-import {DAY, isDay, offset, remaining, today} from "./model.js";
+// Indicateurs calculés à partir des opérations : accueil, clients, prévisions et comparaisons.
+import {DAY, isDay, isPack, netTotal, offset, packStatus, remaining, soldLines, stockLines, today} from "./model.js";
 import {report} from "./reports.js";
 
 const FORECAST_DAYS = 30;
@@ -17,7 +17,7 @@ export function clientStats(state, day = today()) {
     if (!sale.contact_id) continue;
     const row = stats[sale.contact_id] ??= {count: 0, total: 0, last: ""};
     row.count++;
-    row.total += sale.total;
+    row.total += netTotal(sale);
     if (sale.day > row.last) row.last = sale.day;
   }
   for (const row of Object.values(stats)) {
@@ -31,11 +31,14 @@ export function forecast(state, day = today()) {
   const start = offset(day, 1 - FORECAST_DAYS), sold = new Map();
   for (const sale of validSales(state)) {
     if (sale.day < start || sale.day > day) continue;
-    for (const line of sale.lines) sold.set(line.product_id, (sold.get(line.product_id) || 0) + line.quantity);
+    // Un pack compte pour lui-même et pour chacun de ses produits
+    const lines = soldLines(sale).map(l => ({...l, quantity: l.sold})), add = (id, n) => sold.set(id, (sold.get(id) || 0) + n);
+    for (const line of lines) if (line.parts) add(line.product_id, line.quantity);
+    for (const [id, {quantity}] of stockLines(lines)) add(id, quantity);
   }
   return Object.fromEntries(state.products.map(p => {
-    const units = sold.get(p.id) || 0;
-    return [p.id, {units, days: units ? Math.floor(p.stock * FORECAST_DAYS / units) : null}];
+    const units = sold.get(p.id) || 0, stock = isPack(p) ? packStatus(state, p).stock : p.stock;
+    return [p.id, {units, days: units ? Math.floor(stock * FORECAST_DAYS / units) : null}];
   }));
 }
 
@@ -76,7 +79,7 @@ export function home(state, day = today()) {
 
 // Analyse d’une période, comparée à la période précédente de même durée
 export function insights(state, start, end) {
-  if (!isDay(start) || !isDay(end) || end < start) throw new Error("Choisis une période valide.");
+  if (!isDay(start) || !isDay(end) || end < start) throw new Error("Choisissez une période valide.");
   const days = span(start, end) + 1;
   const previous = report(state, offset(start, -days), offset(start, -1));
   const names = new Map(state.products.map(p => [p.id, p]));
@@ -84,22 +87,21 @@ export function insights(state, start, end) {
   let walkin = 0;
   for (const sale of validSales(state)) {
     if (sale.day < start || sale.day > end) continue;
-    weekdays[(new Date(sale.day).getUTCDay() + 6) % 7] += sale.total;
+    const net = netTotal(sale);
+    weekdays[(new Date(sale.day).getUTCDay() + 6) % 7] += net;
     if (sale.contact_id) {
       const row = clients.get(sale.contact_id) ?? {id: sale.contact_id, name: sale.contact_name, count: 0, total: 0};
       row.count++;
-      row.total += sale.total;
+      row.total += net;
       clients.set(row.id, row);
-    } else walkin += sale.total;
-    // La remise du ticket est répartie entre ses lignes au prorata de leur montant
-    const subtotal = sale.total + sale.discount;
-    for (const line of sale.lines) {
+    } else walkin += net;
+    // Recette après remise (au prorata) et après retours
+    for (const line of soldLines(sale)) {
       const product = names.get(line.product_id);
       const row = products.get(product.id) ?? {id: product.id, name: product.name, sku: product.sku, units: 0, revenue: 0, cost: 0};
-      const gross = line.unit * line.quantity;
-      row.units += line.quantity;
-      row.revenue += subtotal ? gross - sale.discount * gross / subtotal : 0;
-      row.cost += line.cost * line.quantity / 100;
+      row.units += line.sold;
+      row.revenue += line.revenue;
+      row.cost += line.cost * line.costed / 100;
       products.set(product.id, row);
     }
   }
@@ -107,7 +109,7 @@ export function insights(state, start, end) {
     rate: p.revenue > 0 ? Math.round((p.revenue - p.cost) / p.revenue * 100) : null})).sort((a, b) => b.margin - a.margin || a.id - b.id);
   return {
     previous: {start: offset(start, -days), end: offset(start, -1), revenue: previous.revenue, collected: previous.collected,
-      margin: margin(previous), expenses: previous.expenses_total, purchases: previous.purchases_total, result: previous.result, count: previous.sale_count},
+      margin: margin(previous), expenses: previous.expenses_total, purchases: previous.purchases_paid, result: previous.result, count: previous.sale_count},
     products: rows, weekdays, walkin,
     clients: [...clients.values()].sort((a, b) => b.total - a.total || a.id - b.id).slice(0, 8)
   };

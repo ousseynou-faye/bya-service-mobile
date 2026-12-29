@@ -29,7 +29,7 @@ export function confirmOffer(state, id, day) {
 export function prepareOffer(state, data, day) {
   const client = state.contacts.find(c => c.kind === "client" && c.id === data.clientId);
   const phone = whatsappNumber(client?.phone);
-  if (!phone || client?.offers !== true) throw new Error("Vérifiez le numéro et l’accord WhatsApp dans la fiche cliente.");
+  if (!phone || client?.offers !== true) throw new Error("Vérifiez le numéro et l’accord WhatsApp dans la fiche client.");
   const product = state.products.find(p => p.id === data.productId && p.active && p.stock > 0);
   if (!product) throw new Error("Choisissez un produit disponible en stock.");
   if (!["promo", "new"].includes(data.kind)) throw new Error("Choisissez un type de message.");

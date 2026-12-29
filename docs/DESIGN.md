@@ -1,4 +1,4 @@
-# Système de design, Bya Service 3.1
+# Système de design, Bya Service 3.2
 
 Référence pour garder une interface cohérente lors des prochaines évolutions.
 
@@ -23,7 +23,8 @@ Référence pour garder une interface cohérente lors des prochaines évolutions
 | `app/ui/styles.css` | Jetons, composants communs, téléphone, impression |
 | `app/ui/pages.css` | Styles propres à chaque page |
 | `app/ui/theme.css` | Thème sombre : seuls les jetons changent |
-| `app/src/insights.js` | Objectif, comparaisons, marges par produit, clientes, autonomie du stock |
+| `app/src/insights.js` | Objectif, comparaisons, marges par produit, clients, autonomie du stock |
+| `app/src/lock.js`, `app/ui/lock.js` | Code d’accès : empreintes, attente après erreurs, écran de verrouillage |
 | `app/src/messages.js` | Messages WhatsApp : ticket, rappel de paiement, catalogue |
 
 ## 3. Couleurs
@@ -65,3 +66,19 @@ Dans `app/ui/art.js`, `INGREDIENTS` associe des mots du nom à une couleur et `s
 2. Contrôler en clair et en sombre, à 360, 390, 768 et 1440 px, et en paysage (844 × 390).
 3. Incrémenter la version dans `app/sw.js`, `app/src/model.js` et `package.json`.
 4. Ajouter tout nouveau fichier à la liste de `app/sw.js` (un test le vérifie pour `src/` et `ui/`).
+
+## Données ajoutées par la version 3.2
+
+Tous ces champs sont facultatifs : une boutique ou une copie créée avant la 3.2 reste valable telle quelle.
+
+| Champ | Rôle |
+| --- | --- |
+| `product.wholesale`, `contact.wholesale`, `operation.tariff` | Prix de gros, client à ce tarif, ticket à ce tarif |
+| `product.components`, `line.parts` | Contenu d’un pack, puis sa composition au jour de la vente |
+| `product.lots`, `line.expiry`, `movement.lots` | Dates de péremption en stock, à l’achat et par mouvement |
+| `operation.split` | Paiement du jour réparti entre plusieurs moyens |
+| `operation.returns`, `operation.exchange` | Retours partiels, et lien vers le ticket échangé |
+| `operation.credit` sur un achat | Versement, échéance et règlements au fournisseur |
+| `product.picture` | Clé de la photo, rangée à part dans IndexedDB (`photo:…`). Une sauvegarde contient les photos elles-mêmes. |
+
+Un retour réduit les ventes du jour du ticket, comme une annulation. L’argent rendu est compté le jour du retour.
