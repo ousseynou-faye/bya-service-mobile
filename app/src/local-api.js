@@ -1,9 +1,9 @@
-import {activateProduct, addExpense, addOperation, amendSale, cancelExpense, cancelSale, detail,
-  remaining, settleSale, saveContact, saveProduct, saveSettings, today} from "./model.js";
-import {bootstrap, clientSummary, movements, productHistory, replenishment, report} from "./reports.js";
+import {activateProduct, addExpense, addOperation, amendSale, cancelExpense, cancelPurchase, cancelSale, correctPurchase, detail, exchangeSale, find,
+  remaining, returnSale, saveContact, saveLots, saveProduct, saveSettings, settleSale, today} from "./model.js";
+import {bootstrap, clientSummary, movements, productHistory, replenishment, report, supplierSummary} from "./reports.js";
 import {backupData, backupFile} from "./backup.js";
 import {changeDrawer, drawer} from "./drawer.js";
-import {restoreState, transact} from "./storage.js";
+import {attachPhotos, restoreState, transact} from "./storage.js";
 import {home, insights, markBackup, overview} from "./insights.js";
 import {confirmOffer, prepareOffer, recordOffer} from "./outreach.js";
 
@@ -14,6 +14,7 @@ function read(state, url) {
   if (pathname === "/api/home") return home(state);
   if (pathname === "/api/insights") return insights(state, searchParams.get("start"), searchParams.get("end"));
   if (pathname === "/api/client-summary") return clientSummary(state, Number(searchParams.get("id")));
+  if (pathname === "/api/supplier-summary") return supplierSummary(state, Number(searchParams.get("id")));
   if (pathname === "/api/client-credit") {
     const id = Number(searchParams.get("id"));
     return state.operations.filter(o => o.credit && o.contact_id === id)
@@ -39,7 +40,9 @@ function write(state, pathname, data) {
       if (action === "sent") return confirmOffer(state, id, today());
       break;
     case "drawer": return changeDrawer(state, key, data);
-    case "products": return action === "active" ? activateProduct(state, data, id) : saveProduct(state, data, id);
+    case "products":
+      if (action === "lots") return saveLots(state, data, id);
+      return action === "active" ? activateProduct(state, data, id) : saveProduct(state, data, id);
     case "contacts": return saveContact(state, data, id);
     case "backup-done": return markBackup(state);
     case "settings": return saveSettings(state, data);
@@ -47,7 +50,12 @@ function write(state, pathname, data) {
     case "operations":
       if (action === "edit") return amendSale(state, data, id);
       if (action === "settle") return settleSale(state, data, id);
-      if (action === "cancel") return cancelSale(state, data, id);
+      if (action === "return") return returnSale(state, data, id);
+      if (action === "correct") return correctPurchase(state, data, id);
+      if (action === "cancel") {
+        return find(state.operations, id, "Opération introuvable.").kind === "purchase" ? cancelPurchase(state, data, id) : cancelSale(state, data, id);
+      }
+      if (key === "sale" && data.exchange) return exchangeSale(state, data);
       if (["sale", "purchase", "adjust"].includes(key)) return addOperation(state, key, data);
       break;
   }
@@ -59,10 +67,21 @@ export async function request(path, data) {
   if (url.pathname === "/api/offer-preview") return transact(false, state => prepareOffer(state, data, today()));
   if (url.pathname === "/api/restore") {
     let raw;
-    try { raw = JSON.parse(await data.text()); } catch { throw new Error("Choisis une sauvegarde mobile au format JSON."); }
+    try { raw = JSON.parse(await data.text()); } catch { throw new Error("Choisissez une sauvegarde mobile au format JSON."); }
     return restoreState(backupData(raw));
   }
-  return data === undefined ? transact(false, state => read(state, url)) : transact(true, state => write(state, url.pathname, data));
+  if (data !== undefined) return transact(true, state => write(state, url.pathname, data));
+  const result = await transact(false, state => read(state, url));
+  if (url.pathname === "/api/bootstrap") result.products = await attachPhotos(result.products);
+  if (/^\/api\/products\/\d+\/history$/.test(url.pathname)) [result.product] = await attachPhotos([result.product]);
+  return result;
+}
+
+// Contenu d’une copie : les photos y reprennent leur place dans chaque fiche, comme dans les versions précédentes
+async function backupText(key = "data") {
+  const state = await transact(false, current => current, key);
+  if (!state) throw new Error("Aucune copie avant restauration sur cet appareil.");
+  return backupFile({...state, products: await attachPhotos(state.products)});
 }
 
 function csvCell(value) {
@@ -75,7 +94,7 @@ const csv = rows => "\ufeff" + rows.map(row => row.map(csvCell).join(";")).join(
 
 // Copie complète sous forme de fichier, utilisée par le partage du téléphone (WhatsApp, Drive, e-mail…)
 export async function backupAsFile() {
-  const content = await transact(false, backupFile);
+  const content = await backupText();
   return new File([content], `bya-sauvegarde-${today()}.json`, {type: "application/json"});
 }
 
@@ -86,10 +105,7 @@ export async function download(path) {
     case "/api/backup":
     case "/api/before-restore": {
       const previous = url.pathname === "/api/before-restore";
-      content = await transact(false, state => {
-        if (!state) throw new Error("Aucune copie avant restauration sur cet appareil.");
-        return backupFile(state);
-      }, previous ? "before-restore" : "data");
+      content = await backupText(previous ? "before-restore" : "data");
       filename = `bya-${previous ? "avant-restauration" : "sauvegarde"}-${today()}.json`;
       type = "application/json";
       break;
@@ -105,7 +121,7 @@ export async function download(path) {
       const {searchParams: params} = url;
       const data = await transact(false, state => read(state, new URL("/api/report?" + params, location.origin)));
       const kind = params.get("kind"), status = params.get("status");
-      const labels = {sale: "Vente", purchase: "Achat", expense: "Dépense", withdrawal: "Retrait", settlement: "Règlement", refund: "Remboursement"};
+      const labels = {sale: "Vente", purchase: "Achat", expense: "Dépense", withdrawal: "Retrait", settlement: "Règlement", payout: "Règlement fournisseur", refund: "Remboursement"};
       const rows = data.journal.filter(row => (!kind || kind === row.kind) && (!status || status === row.status));
       content = csv([["Date", "Type", "Référence", "Contact ou catégorie", "Paiement", "Montant (FCFA)", "État", "Libellé", "Flux (FCFA)"],
         ...rows.map(r => [r.day, labels[r.kind], r.number, r.party, r.method, r.amount,

@@ -15,7 +15,7 @@ test("Pack à 7 000 FCFA, acompte Wave puis solde en espèces deux jours après"
   saveProduct(state, {...product, price:7000}, item.id);
   const data = {day, contact_id:client.id, request_key:"vente-credit-00001", payment_mode:"partial", method:"Wave",
     deposit:3000, due:later, lines:[{product_id:item.id, quantity:1}]};
-  assert.throws(() => addOperation(state, "sale", {...data, contact_id:null}), /cliente/);
+  assert.throws(() => addOperation(state, "sale", {...data, contact_id:null}), /client/);
   assert.throws(() => addOperation(state, "sale", {...data, deposit:7001}), /Acompte/);
   const ticket = addOperation(state, "sale", data);
   assert.equal(remaining(ticket), 4000);

@@ -29,11 +29,15 @@ Application de gestion de boutique installable depuis le navigateur. Chaque appa
 
 ## Fonctions
 
-- **Vendre** : caisse tactile par catégorie, panier conservé en cas d’interruption, monnaie à rendre, acompte ou crédit, nouvelle cliente sans quitter la vente.
-- **Ticket** : impression ou envoi sur WhatsApp.
+- **Vendre** : prix de détail ou de gros, paiement avec deux moyens, caisse tactile par catégorie, panier conservé en cas d’interruption, monnaie à rendre, acompte ou crédit, nouveau client sans quitter la vente.
+- **Ticket** : impression ou envoi sur WhatsApp, retour d’une partie des articles, échange réglé à la différence.
 - **Accueil** : ventes du jour, objectif du mois, actions à faire, meilleures ventes.
+- **Packs** : un pack retire ses produits du stock et indique combien il en reste de réalisables.
+- **Péremption** : dates par lot, alerte 60 jours avant, sortie de la date la plus proche en premier.
+- **Achats et fournisseurs** : achat payé en partie ou à crédit, dettes à régler, correction ou annulation d’un achat.
+- **Code d’accès** : code de 4 à 6 chiffres et code de secours. Il masque la boutique, il ne chiffre pas les données de l’appareil.
 - **Produits et stock** : fiches illustrées ou avec photo, marge, inventaire, autonomie estimée en jours, liste d’achat.
-- **Clientes** : cumul des achats, clientes fidèles ou à relancer, rappel de paiement et offres sur WhatsApp, catalogue à partager.
+- **Clients** : cumul des achats, clients fidèles ou à relancer, rappel de paiement et offres sur WhatsApp, catalogue à partager.
 - **Finances** : bilan comparé à la période précédente, rentabilité par produit, jours les plus forts, export CSV et bilan imprimable.
 - **Sauvegarde** : rappel après 7 jours, partage direct vers WhatsApp, Drive ou l’e-mail sur téléphone.
 - **Mises à jour** : à partir de la 3.0, un bouton propose d’activer la nouvelle version.

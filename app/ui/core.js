@@ -27,6 +27,8 @@ const icons = {
   shield: '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6l-7-3Zm-3 9 2 2 4-4"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3m-4 4v2"/>',
+  swap: '<path d="M4 8h14l-4-4m6 12H6l4 4"/>',
   print: '<path d="M7 8V3h10v5m-10 9H3V9h18v8h-4m-10-3h10v7H7v-7Z"/>'
 };
 
@@ -58,8 +60,8 @@ const longDate = new Intl.DateTimeFormat("fr-SN", {day: "numeric", month: "long"
 const shortDate = new Intl.DateTimeFormat("fr-SN", {day: "2-digit", month: "short", timeZone: "UTC"});
 const weekday = new Intl.DateTimeFormat("fr-SN", {weekday: "short", timeZone: "UTC"});
 const compactNumber = new Intl.NumberFormat("fr-SN", {notation: "compact", maximumFractionDigits: 1});
-const channels = {sale: "Vente", purchase: "Achat", adjust: "Ajustement", return: "Retour", correction: "Correction de vente"};
-const journalTypes = {sale: "Vente", purchase: "Achat", expense: "Dépense", withdrawal: "Retrait", settlement: "Règlement", refund: "Remboursement"};
+const channels = {sale: "Vente", purchase: "Achat", adjust: "Ajustement", return: "Vente annulée", correction: "Correction de vente", back: "Retour client", void: "Achat annulé"};
+const journalTypes = {sale: "Vente", purchase: "Achat", expense: "Dépense", withdrawal: "Retrait", settlement: "Règlement", payout: "Règlement fournisseur", refund: "Remboursement"};
 const financePresets = {today: "Aujourd’hui", week: "7 jours", month: "Ce mois", previous: "Mois dernier", year: "Cette année"};
 let toastTimer;
 
@@ -209,7 +211,9 @@ function api(url, data) {
 }
 
 const activeProducts = () => state.data.products.filter(p => p.active);
-const stockAlerts = () => activeProducts().filter(p => p.stock <= p.threshold)
+// Les packs n’ont pas de stock propre : ni achat, ni comptage, ni seuil
+const stockedProducts = () => activeProducts().filter(p => !p.pack);
+const stockAlerts = () => stockedProducts().filter(p => p.stock <= p.threshold)
   .sort((a, b) => a.stock - b.stock || a.name.localeCompare(b.name, "fr"));
 const initialPeriod = () => ({start: state.data.today.slice(0, 8) + "01", end: state.data.today});
 const currentPeriod = key => state.periods[key] || initialPeriod();
@@ -229,8 +233,12 @@ function productVisual(p) {
     productArt(p);
 }
 
+const hasExpired = p => state.data.expiring.some(lot => lot.id === p.id && lot.expired);
+
 function productStatus(p) {
   if (!p.active) return badge("Archivé");
+  if (hasExpired(p)) return badge("Périmé", "bad");
+  if (p.pack) return p.stock ? badge("Pack") : badge("Pack incomplet", "bad");
   if (!p.stock) return badge("Rupture", "bad");
   return p.stock <= p.threshold ? badge("Stock bas", "warn") : badge("Disponible", "good");
 }
@@ -254,6 +262,7 @@ function showDialog(title, body, wide = false) {
     icon("close") + '</button></div><div class="dialog-body">' + body + '</div>';
   if (!dialog.open) dialog.showModal();
   else dialog.querySelector('.dialog-head button').focus();
+  hooks.keepLocked?.();
 }
 
 function formHtml(fields, label, danger = false) {
@@ -393,4 +402,4 @@ main.addEventListener("click", event => {
 const chatLink = (label, href, style = "secondary", small = false) =>
   '<a class="btn ' + style + (small ? " small" : "") + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + icon("chat") + esc(label) + '</a>';
 
-export {activeProducts, api, askInline, avatar, badge, button, channels, chatLink, closeDialog, commands, compactNumber, currentPeriod, dayOffset, delta, dialog, dialogForm, empty, esc, fcfa, field, figures, financePresets, formError, formHtml, formObject, heading, hooks, icon, icons, initialPeriod, input, journalTypes, leadIcon, link, longDate, main, money, number, paged, paymentField, phone, phoneDisplay, pick, pretty, productName, productStatus, productVisual, queryPeriod, requestKey, row, rows, rowsByDay, searchText, sections, selectOptions, share, shortDate, showDialog, stat, state, stockAlerts, stockCost, table, td, titlebar, toast, weekday};
+export {activeProducts, api, askInline, avatar, badge, button, channels, chatLink, closeDialog, commands, compactNumber, currentPeriod, dayOffset, delta, dialog, dialogForm, empty, esc, fcfa, field, figures, financePresets, formError, formHtml, formObject, hasExpired, heading, hooks, icon, icons, initialPeriod, input, journalTypes, leadIcon, link, longDate, main, money, number, paged, paymentField, phone, phoneDisplay, pick, pretty, productName, productStatus, productVisual, queryPeriod, requestKey, row, rows, rowsByDay, searchText, sections, selectOptions, share, shortDate, showDialog, stat, state, stockAlerts, stockCost, stockedProducts, table, td, titlebar, toast, weekday};
