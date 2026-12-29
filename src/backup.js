@@ -1,12 +1,37 @@
-import {MAX_PRICE, MAX_QUANTITY, MAX_STOCK, PAYMENTS, isDay, validPhoto} from "./model.js";
+import {MAX_PRICE, MAX_QUANTITY, MAX_STOCK, PAYMENTS, isDay, isPack, remaining, returnedAmount, shareOfTotal, stockLines, validPhoto} from "./model.js";
 import {drawer} from "./drawer.js";
 
 const bounded = (value, lower, upper) => Number.isSafeInteger(value) && value >= lower && value <= upper;
 const string = (value, size) => typeof value === "string" && value.length <= size;
+const lotList = (lots, limit) => lots === undefined || (Array.isArray(lots) && lots.length > 0 && lots.length <= 400 &&
+  lots.every((lot, i) => lot && isDay(lot.expiry) && bounded(lot.quantity, 1, MAX_STOCK) && (!i || lot.expiry > lots[i - 1].expiry)) &&
+  lots.reduce((sum, lot) => sum + lot.quantity, 0) <= limit);
 const require = condition => { if (!condition) throw new Error("Sauvegarde mobile invalide ou incohérente."); };
 
 export function backupFile(state) {
   return JSON.stringify({format: "bya-service-mobile", exported_at: new Date().toISOString(), data: state});
+}
+
+// Rejoue les retours d’un ticket : quantités, montants repris et mouvements de stock attendus
+function checkReturns(sale, expected) {
+  require(sale.kind === "sale" && !sale.canceled_at && Array.isArray(sale.returns) && sale.returns.length >= 1);
+  const left = new Map(sale.lines.map(l => [l.product_id, l.quantity]));
+  const value = () => shareOfTotal(sale, l => left.get(l.product_id));
+  sale.returns.forEach((r, i) => {
+    require(r && isDay(r.day) && r.day >= sale.day && /^[A-Za-z0-9-]{16,64}$/.test(r.request_key) && string(r.signature, 100_000) &&
+      string(r.reason, 300) && r.reason && typeof r.restock === "boolean" && Array.isArray(r.lines) && r.lines.length >= 1 &&
+      new Set(r.lines.map(l => l?.product_id)).size === r.lines.length);
+    const before = value();
+    for (const l of r.lines) {
+      require(left.has(l.product_id) && bounded(l.quantity, 1, left.get(l.product_id)));
+      left.set(l.product_id, left.get(l.product_id) - l.quantity);
+    }
+    require(r.amount === before - value() && bounded(r.refund, 0, r.amount) && (r.refund ? PAYMENTS.includes(r.method) : r.method === ""));
+    if (!r.restock) return;
+    const back = sale.lines.map(l => ({...l, quantity: r.lines.find(x => x.product_id === l.product_id)?.quantity || 0})).filter(l => l.quantity);
+    for (const [id, {quantity}] of stockLines(back)) expected.set(`${sale.id}/${id}/back/${i + 1}`, {delta: quantity, day: r.day});
+  });
+  require(new Set(sale.returns.map(r => r.request_key)).size === sale.returns.length && remaining(sale) >= 0 && returnedAmount(sale) <= sale.total);
 }
 
 export function backupData(raw) {
@@ -25,8 +50,13 @@ export function backupData(raw) {
     bounded(p.stock, 0, MAX_STOCK) && (p.active === 1 || (p.active === 0 && p.stock === 0))));
   require(products.every(p => p.photo == null || validPhoto(p.photo)));
   require(new Set(products.map(p => p.sku.toLowerCase())).size === products.length);
+  const simple = new Set(products.filter(p => !isPack(p)).map(p => p.id));
+  require(products.every(p => (p.wholesale == null || bounded(p.wholesale, 1, p.price)) && lotList(p.lots, p.stock) &&
+    (p.components === undefined || (Array.isArray(p.components) && p.components.length <= 20 &&
+      new Set(p.components.map(c => c?.product_id)).size === p.components.length &&
+      p.components.every(c => c && simple.has(c.product_id) && bounded(c.quantity, 1, 1000)) && (!p.components.length || p.stock === 0)))));
   require(contacts.every(c => ["client", "supplier"].includes(c.kind) && string(c.name, 120) && c.name &&
-    string(c.phone, 40) && string(c.note, 300) && (c.offers === undefined || typeof c.offers === "boolean")));
+    string(c.phone, 40) && string(c.note, 300) && [c.offers, c.wholesale].every(v => v === undefined || typeof v === "boolean")));
   for (const list of [operations, expenses]) {
     require(list.every(o => /^[A-Za-z0-9-]{16,64}$/.test(o.request_key) && string(o.signature, 100_000) && isDay(o.day) &&
       (o.canceled_at === null || (string(o.canceled_at, 40) && isDay(o.canceled_at.slice(0, 10))))));
@@ -39,8 +69,9 @@ export function backupData(raw) {
   for (const o of operations) {
     require(["sale", "purchase", "adjust"].includes(o.kind) && string(o.note, 300) && string(o.contact_name, 120) &&
       string(o.shop, 100) && string(o.shop_phone, 50) && string(o.shop_address, 200));
-    require(o.kind === "sale" ? PAYMENTS.includes(o.method) : o.canceled_at === null &&
+    require(o.kind === "sale" ? PAYMENTS.includes(o.method) : (o.canceled_at === null || o.kind === "purchase") &&
       (o.method === "" || (o.kind === "purchase" && PAYMENTS.includes(o.method))));
+    require(o.tariff === undefined || (o.kind === "sale" && o.tariff === "wholesale"));
     require(o.contact_id === null || knownContacts.get(o.contact_id)?.kind === (o.kind === "sale" ? "client" : "supplier"));
     require(o.canceled_at === null ? o.cancel_reason === null : string(o.cancel_reason, 300));
     require(Array.isArray(o.lines) && o.lines.length >= 1 && o.lines.length <= (o.kind === "adjust" ? 1 : 100));
@@ -49,24 +80,30 @@ export function backupData(raw) {
       require(line && knownProducts.has(line.product_id) && string(line.name, 120) && string(line.sku, 40) &&
         bounded(line.quantity, o.kind === "adjust" ? -MAX_STOCK : 1, o.kind === "adjust" ? MAX_STOCK : MAX_QUANTITY) && line.quantity !== 0 &&
         bounded(line.unit, 0, MAX_PRICE) && bounded(line.cost, 0, MAX_PRICE * 100));
-      const key = `${o.id}/${line.product_id}/${o.kind}`;
-      require(!expected.has(key));
-      if (!o.edits?.length) expected.set(key, {delta: o.kind === "sale" ? -line.quantity : line.quantity, day: o.day});
-      if (o.canceled_at) expected.set(`${o.id}/${line.product_id}/return`, {delta: line.quantity, day: o.canceled_at.slice(0, 10)});
+      require((line.expiry === undefined || (o.kind === "purchase" && isDay(line.expiry))) &&
+        (line.parts === undefined || (o.kind === "sale" && Array.isArray(line.parts) && line.parts.length >= 1 && line.parts.length <= 20 &&
+          new Set(line.parts.map(p => p?.product_id)).size === line.parts.length &&
+          line.parts.every(p => p && knownProducts.has(p.product_id) && bounded(p.quantity, 1, 1000) && bounded(p.cost, 0, MAX_PRICE * 100)))));
       subtotal += line.quantity * line.unit;
+    }
+    require(new Set(o.lines.map(l => l.product_id)).size === o.lines.length);
+    const stock = new Map([...stockLines(o.lines)].map(([id, row]) => [id, row.quantity]));
+    for (const [id, quantity] of stock) {
+      if (!o.edits?.length) expected.set(`${o.id}/${id}/${o.kind}`, {delta: o.kind === "sale" ? -quantity : quantity, day: o.day});
+      if (o.canceled_at) expected.set(`${o.id}/${id}/${o.kind === "sale" ? "return" : "void"}`,
+        {delta: o.kind === "sale" ? quantity : -quantity, day: o.canceled_at.slice(0, 10)});
     }
     require(bounded(o.discount, 0, o.kind === "sale" ? subtotal : 0) && o.total === subtotal - o.discount);
     if (o.edits !== undefined) {
       require(o.kind === "sale" && Array.isArray(o.edits) &&
-        new Set(o.edits.map(e => e?.request_key)).size === o.edits.length &&
-        new Set(o.lines.map(l => l.product_id)).size === o.lines.length);
-      let next = new Map(o.lines.map(l => [l.product_id, l.quantity]));
+        new Set(o.edits.map(e => e?.request_key)).size === o.edits.length);
+      let next = stock;
       for (let i = o.edits.length - 1; i >= 0; i--) {
         const e = o.edits[i], b = e?.before;
         require(b && isDay(e.day) && isDay(b.day) && bounded(b.total, 0, Number.MAX_SAFE_INTEGER) &&
           /^[A-Za-z0-9-]{16,64}$/.test(e.request_key) && string(e.signature, 100000) &&
-          Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 100 &&
-          b.items.every(l => l && knownProducts.has(l.product_id) && bounded(l.quantity, 1, MAX_QUANTITY)));
+          Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 2000 &&
+          b.items.every(l => l && knownProducts.has(l.product_id) && bounded(l.quantity, 1, MAX_STOCK)));
         const prior = new Map(b.items.map(l => [l.product_id, l.quantity]));
         require(prior.size === b.items.length);
         for (const pid of new Set([...prior.keys(), ...next.keys()])) {
@@ -79,7 +116,7 @@ export function backupData(raw) {
     }
     if (o.credit !== undefined) {
       const c = o.credit;
-      require(c && o.kind === "sale" && o.contact_id && bounded(c.deposit, 0, o.total - 1) &&
+      require(c && o.kind !== "adjust" && o.contact_id && bounded(c.deposit, 0, o.total - 1) &&
         (c.due === "" || (isDay(c.due) && c.due >= o.day)) && Array.isArray(c.payments));
       let balance = o.total - c.deposit;
       for (const p of c.payments) {
@@ -90,12 +127,22 @@ export function backupData(raw) {
       }
       require(new Set(c.payments.map(p => p.request_key)).size === c.payments.length);
     }
+    if (o.split !== undefined) {
+      require(o.kind === "sale" && Array.isArray(o.split) && o.split.length >= 2 && o.split.every(p => p && PAYMENTS.includes(p.method) && bounded(p.amount, 1, o.total)) &&
+        new Set(o.split.map(p => p.method)).size === o.split.length && o.split[0].method === o.method &&
+        o.split.reduce((sum, p) => sum + p.amount, 0) === (o.credit?.deposit ?? o.total));
+    }
+    if (o.returns !== undefined) checkReturns(o, expected);
+    if (o.exchange !== undefined) {
+      const source = operations.find(row => row.id === o.exchange?.sale_id);
+      require(o.kind === "sale" && source?.returns?.some(r => r.refund === o.exchange.refund));
+    }
   }
   const balances = new Map();
   for (const m of [...movements].sort((a, b) => a.id - b.id)) {
-    const key = `${m.operation_id}/${m.product_id}/${m.kind}` + (m.kind === "correction" ? "/" + m.revision : "");
+    const key = `${m.operation_id}/${m.product_id}/${m.kind}` + (["correction", "back"].includes(m.kind) ? "/" + m.revision : "");
     const match = expected.get(key);
-    require(match && match.delta === m.delta && match.day === m.day);
+    require(match && match.delta === m.delta && match.day === m.day && lotList(m.lots, Math.abs(m.delta)));
     expected.delete(key);
     const balance = (balances.get(m.product_id) ?? 0) + m.delta;
     require(balance === m.balance && bounded(balance, 0, MAX_STOCK));

@@ -1,37 +1,55 @@
 // Caisse tactile : on touche les produits, le panier se remplit, puis on encaisse.
-import {activeProducts, api, commands, dialog, dialogForm, empty, esc, fcfa, field, formError, heading, hooks, icon, input, main, number,
+import {activeProducts, api, commands, dialog, dialogForm, empty, esc, fcfa, field, formError, hasExpired, heading, hooks, icon, input, main, number,
   pick, productVisual, requestKey, searchText, state, toast} from "./core.js";
 
-const STORE = "bya-panier";
+const STORE = "bya-panier", EXTRA = "bya-panier-options";
 const cart = new Map();
 let query = "", category = "";
+// tariff : "" (détail) ou "wholesale" (gros). exchange : retour en attente, enregistré avec la nouvelle vente.
+let tariff = "", exchange = null;
 
 try { for (const [id, quantity] of JSON.parse(localStorage.getItem(STORE) || "[]")) cart.set(id, quantity); } catch { /* panier vide */ }
+try { ({tariff = "", exchange = null} = JSON.parse(localStorage.getItem(EXTRA) || "{}")); } catch { /* options par défaut */ }
 
 function keep() {
-  try { localStorage.setItem(STORE, JSON.stringify([...cart])); } catch { /* le panier reste valable pour cette page */ }
+  try { localStorage.setItem(STORE, JSON.stringify([...cart])); localStorage.setItem(EXTRA, JSON.stringify({tariff, exchange})); } catch { /* le panier reste valable pour cette page */ }
+}
+
+const priceOf = p => tariff && p.wholesale || p.price;
+const hasWholesale = () => activeProducts().some(p => p.wholesale);
+
+// Unités encore vendables, en tenant compte des packs et des produits déjà au panier
+function room(id) {
+  const products = new Map(state.data.products.map(p => [p.id, p])), used = new Map();
+  const partsOf = p => p.pack ? p.components : [{product_id: p.id, quantity: 1}];
+  for (const [other, quantity] of cart) {
+    if (other === id || !products.has(other)) continue;
+    for (const c of partsOf(products.get(other))) used.set(c.product_id, (used.get(c.product_id) || 0) + c.quantity * quantity);
+  }
+  return Math.max(0, Math.min(...partsOf(products.get(id)).map(c => Math.floor((products.get(c.product_id).stock - (used.get(c.product_id) || 0)) / c.quantity))));
 }
 
 // Retire du panier ce qui n’est plus disponible et plafonne au stock
 function lines() {
   const products = new Map(activeProducts().map(p => [p.id, p]));
   for (const [id, quantity] of cart) {
-    const stock = products.get(id)?.stock || 0;
+    const stock = products.has(id) ? room(id) : 0;
     if (!stock || !(quantity > 0)) cart.delete(id);
     else if (quantity > stock) cart.set(id, stock);
   }
   return [...cart].map(([id, quantity]) => ({product: products.get(id), quantity}));
 }
-const subtotal = () => lines().reduce((sum, l) => sum + l.product.price * l.quantity, 0);
+const subtotal = () => lines().reduce((sum, l) => sum + priceOf(l.product) * l.quantity, 0);
 const units = () => lines().reduce((sum, l) => sum + l.quantity, 0);
 const plural = (n, word) => number.format(n) + " " + word + (n > 1 ? "s" : "");
 
 function change(id, quantity) {
   const product = activeProducts().find(p => p.id === id);
   if (!product) return;
-  if (quantity > product.stock) {
-    toast("Il reste " + plural(product.stock, "unité") + " de « " + product.name + " ».", true);
-    quantity = product.stock;
+  const free = room(id);
+  if (quantity > free) {
+    toast("Il reste " + plural(free, "unité") + " de « " + product.name + " »" + (free < product.stock ? ", en comptant votre panier." : "."), true);
+    quantity = free;
   }
   if (quantity > 0) cart.set(id, quantity);
   else cart.delete(id);
@@ -47,18 +65,18 @@ function tiles() {
   return items.map(p => {
     const quantity = cart.get(p.id) || 0;
     return '<button type="button" class="pos-tile" data-add="' + p.id + '"' + (p.stock ? "" : " disabled") + (quantity ? ' data-picked' : '') +
-      ' aria-label="' + esc("Ajouter " + p.name + ", " + fcfa(p.price)) + '">' + productVisual(p) +
-      '<b class="pos-count"' + (quantity ? "" : " hidden") + '>' + quantity + '</b><strong>' + esc(p.name) + '</strong><span class="pos-price">' + esc(fcfa(p.price)) +
-      '</span><small class="' + (p.stock > p.threshold ? "" : "low") + '">' + (p.stock ? number.format(p.stock) + " en stock" : "Rupture") + '</small></button>';
+      ' aria-label="' + esc("Ajouter " + p.name + ", " + fcfa(priceOf(p))) + '">' + productVisual(p) +
+      '<b class="pos-count"' + (quantity ? "" : " hidden") + '>' + quantity + '</b><strong>' + esc(p.name) + '</strong><span class="pos-price">' + esc(fcfa(priceOf(p))) +
+      '</span><small class="' + (p.stock > p.threshold && !hasExpired(p) ? "" : "low") + '">' + (hasExpired(p) ? "Périmé, à vérifier" : p.stock ? number.format(p.stock) + (p.pack ? " possibles" : " en stock") : "Rupture") + '</small></button>';
   }).join("");
 }
 
 function cartLines() {
   return '<ul class="cart-lines">' + lines().map(({product: p, quantity}) => '<li>' + productVisual(p) + '<div><strong>' + esc(p.name) + '</strong><small>' +
-    esc(fcfa(p.price)) + ' l’unité</small></div><b>' + esc(fcfa(p.price * quantity)) + '</b><div class="stepper" role="group" aria-label="' + esc("Quantité de " + p.name) + '">' +
+    esc(fcfa(priceOf(p))) + ' l’unité' + (tariff && p.wholesale ? ", prix de gros" : "") + '</small></div><b>' + esc(fcfa(priceOf(p) * quantity)) + '</b><div class="stepper" role="group" aria-label="' + esc("Quantité de " + p.name) + '">' +
     '<button type="button" data-step="-1" data-id="' + p.id + '" aria-label="Retirer une unité">' + icon("minus") + '</button>' +
-    '<input type="number" inputmode="numeric" min="0" max="' + p.stock + '" step="1" value="' + quantity + '" data-quantity="' + p.id + '" aria-label="Quantité">' +
-    '<button type="button" data-step="1" data-id="' + p.id + '" aria-label="Ajouter une unité"' + (quantity >= p.stock ? " disabled" : "") + '>' + icon("plus") + '</button></div></li>').join("") + '</ul>';
+    '<input type="number" inputmode="numeric" min="0" max="' + room(p.id) + '" step="1" value="' + quantity + '" data-quantity="' + p.id + '" aria-label="Quantité">' +
+    '<button type="button" data-step="1" data-id="' + p.id + '" aria-label="Ajouter une unité"' + (quantity >= room(p.id) ? " disabled" : "") + '>' + icon("plus") + '</button></div></li>').join("") + '</ul>';
 }
 
 function ticket() {
@@ -67,6 +85,21 @@ function ticket() {
     '<div class="cart-foot"><p><span>' + plural(units(), "article") + '</span><strong>' + esc(fcfa(subtotal())) + '</strong></p>' +
     '<button type="button" class="btn primary large" data-action="checkout">Encaisser</button></div>';
 }
+
+const tariffPicker = () => '<div class="segments small" role="group" aria-label="Tarif">' + [["", "Détail"], ["wholesale", "Gros"]].map(([key, label]) =>
+  '<button type="button" data-tariff="' + key + '" aria-pressed="' + (key === tariff) + '">' + label + '</button>').join("") + '</div>';
+
+function setTariff(value) {
+  tariff = value;
+  keep();
+  for (const control of document.querySelectorAll("[data-tariff]")) control.setAttribute("aria-pressed", String(control.dataset.tariff === tariff));
+  const grid = main.querySelector(".pos-grid");
+  if (grid) grid.innerHTML = tiles();
+  update();
+}
+
+const exchangeNote = () => exchange ? '<div class="exchange-note">' + icon("swap") + '<p><strong>Échange du ticket ' + esc(exchange.number) + '</strong><small>' + esc(fcfa(exchange.value)) +
+  ' à déduire. Choisissez les nouveaux articles.</small></p><button type="button" class="btn subtle small" data-action="stop-exchange">Abandonner</button></div>' : "";
 
 const bar = () => cart.size && lines().length ? '<button type="button" class="pos-bar" data-action="checkout"><b>' + number.format(units()) + '</b><span>Encaisser</span><strong>' +
   esc(fcfa(subtotal())) + '</strong></button>' : "";
@@ -92,13 +125,14 @@ function update() {
 }
 
 export function renderSell() {
+  if (!hasWholesale()) tariff = "";
   lines();
   if (!activeProducts().length) return heading("Vendre", "") + empty("Votre catalogue est vide", "Ajoutez un premier produit, puis enregistrez un achat pour l’avoir en stock.",
     '<button type="button" class="btn primary" data-action="new-product">' + icon("plus") + 'Ajouter un produit</button>');
   const categories = [...new Set(activeProducts().map(p => p.category))].sort((a, b) => a.localeCompare(b, "fr"));
   if (!categories.includes(category)) category = "";
-  return '<div class="pos"><section class="pos-catalog" aria-label="Produits"><h1 class="sr">Vendre</h1><div class="pos-filter">' +
-    '<label class="search-field">' + icon("search") + '<input type="search" id="pos-search" placeholder="Chercher un produit" aria-label="Chercher un produit" value="' + esc(query) + '"></label>' +
+  return '<div class="pos"><section class="pos-catalog" aria-label="Produits"><h1 class="sr">Vendre</h1>' + exchangeNote() + '<div class="pos-filter"><div class="pos-top">' +
+    '<label class="search-field">' + icon("search") + '<input type="search" id="pos-search" placeholder="Chercher un produit" aria-label="Chercher un produit" value="' + esc(query) + '"></label>' + (hasWholesale() ? tariffPicker() : "") + '</div>' +
     '<div class="chips" role="group" aria-label="Catégories">' + ["", ...categories].map(c => '<button type="button" data-category="' + esc(c) + '" aria-pressed="' + (c === category) + '">' +
       esc(c || "Tout") + '</button>').join("") + '</div></div><div class="pos-grid">' + tiles() + '</div></section>' +
     '<aside class="pos-ticket" aria-label="Panier">' + ticket() + '</aside><div class="pos-dock">' + bar() + '</div></div>';
@@ -111,26 +145,30 @@ export function cashChoices(total) {
 
 function checkout() {
   if (!lines().length) return;
-  const request_key = requestKey(), today = state.data.today;
-  const people = state.data.contacts.filter(c => c.kind === "client");
+  const request_key = requestKey(), today = state.data.today, methods = state.data.payments, cashMethod = methods[0];
+  const people = state.data.contacts.filter(c => c.kind === "client"), swap = exchange;
   let created = null;
-  const form = dialogForm({title: "Encaisser", wide: true, label: "Valider la vente", message: "Vente enregistrée.",
-    fields: '<div class="checkout-cart full"><h3>Panier</h3><div class="checkout-lines">' + cartLines() + '</div>' +
+  const form = dialogForm({title: swap ? "Encaisser l’échange" : "Encaisser", wide: true, label: "Valider la vente", message: swap ? "Échange enregistré." : "Vente enregistrée.",
+    fields: '<div class="checkout-cart full"><div class="checkout-head"><h3>Panier</h3>' + (hasWholesale() ? tariffPicker() : "") + '</div><div class="checkout-lines">' + cartLines() + '</div>' +
       field("Remise (FCFA)", input("discount", "", 'type="number" min="0" step="1" inputmode="numeric" placeholder="0"')) + '</div>' +
       '<div class="checkout-pay full">' +
-      field("Cliente", pick("contact_id", [["", "Cliente de passage"], ["new", "+ Nouvelle cliente"], ...people.map(p => [p.id, p.name])], "")) +
+      field("Client", pick("contact_id", [["", "Client de passage"], ["new", "+ Nouveau client"], ...people.map(p => [p.id, p.name])], swap?.contact_id || "")) +
       '<div class="new-client" hidden>' + field("Nom", input("new_name", "", 'maxlength="120" autocomplete="off"')) + field("Téléphone", input("new_phone", "", 'type="tel" maxlength="40" autocomplete="off"')) + '</div>' +
-      '<fieldset class="choice"><legend>Paiement</legend><div class="segments">' +
+      '<fieldset class="choice"' + (swap ? " hidden" : "") + '><legend>Paiement</legend><div class="segments">' +
       [["full", "Payé en totalité"], ["partial", "Acompte ou crédit"]].map(([v, l], i) => '<label><input type="radio" name="payment_mode" value="' + v + '"' + (i ? "" : " checked") + '><span>' + l + '</span></label>').join("") + '</div></fieldset>' +
       '<div class="credit" hidden>' + field("Montant reçu aujourd’hui (FCFA)", input("deposit", "", 'type="number" min="0" step="1" inputmode="numeric" placeholder="0"')) +
       field("À payer avant le (facultatif)", input("due", "", 'type="date" min="' + today + '"')) + '</div>' +
       '<fieldset class="choice"><legend>Moyen de paiement</legend><div class="methods">' +
-      state.data.payments.map((m, i) => '<label><input type="radio" name="method" value="' + esc(m) + '"' + (i ? "" : " checked") + '><span>' + esc(m) + '</span></label>').join("") + '</div></fieldset>' +
-      '<div class="cash">' + field("Somme donnée par la cliente (facultatif)", input("given", "", 'type="number" min="0" step="1" inputmode="numeric"')) +
+      methods.map((m, i) => '<label><input type="radio" name="method" value="' + esc(m) + '"' + (i ? "" : " checked") + '><span>' + esc(m) + '</span></label>').join("") + '</div></fieldset>' +
+      '<div class="mixed-box"' + (swap ? " hidden" : "") + '><label class="check"><input type="checkbox" name="mixed"><span>Payer avec deux moyens</span></label>' +
+      '<div class="credit mixed" hidden>' + field("Deuxième moyen", pick("method2", methods.map(m => [m, m]), methods[1])) +
+      field("Montant (FCFA)", input("amount2", "", 'type="number" min="1" step="1" inputmode="numeric"')) + '<p class="mixed-rest" aria-live="polite"></p></div></div>' +
+      '<div class="cash">' + field("Somme donnée en espèces (facultatif)", input("given", "", 'type="number" min="0" step="1" inputmode="numeric"')) +
       '<div class="cash-notes"></div><p class="cash-change" aria-live="polite" hidden></p></div>' +
-      '<details class="more"><summary>Date et note</summary><div>' + field("Date de la vente", input("day", today, 'type="date" required max="' + today + '"')) +
+      '<details class="more"' + (swap ? " hidden" : "") + '><summary>Date et note</summary><div>' + field("Date de la vente", input("day", today, 'type="date" required max="' + today + '"')) +
       field("Note", '<textarea name="note" maxlength="300"></textarea>') + '</div></details>' +
-      '<dl class="checkout-total" aria-live="polite"><div><dt>Total à payer</dt><dd data-total></dd></div><div data-rest hidden><dt>Reste à payer</dt><dd></dd></div></dl></div>',
+      '<dl class="checkout-total" aria-live="polite"><div' + (swap ? '><dt>Nouveaux articles</dt><dd data-new></dd></div><div><dt>Articles rendus</dt><dd>− ' + esc(fcfa(swap.value)) + '</dd></div><div' : '') +
+      '><dt data-total-label>Total à payer</dt><dd data-total></dd></div><div data-rest hidden><dt>Reste à payer</dt><dd></dd></div></dl></div>',
     submit: async data => {
       const total = subtotal() - (Number(data.get("discount")) || 0);
       let contact_id = Number(data.get("contact_id")) || null;
@@ -139,39 +177,61 @@ function checkout() {
         contact_id = created.id;
       }
       const partial = data.get("payment_mode") === "partial";
-      if (partial && !contact_id) throw new Error("Choisissez la cliente pour suivre ce qu’il reste à payer.");
+      if (partial && !contact_id) throw new Error("Choisissez le client pour suivre ce qu’il reste à payer.");
       if (partial && Number(data.get("deposit")) >= total) throw new Error("L’acompte couvre tout le ticket. Choisissez « Payé en totalité ».");
-      return api("/api/operations/sale", {request_key, day: data.get("day"), note: data.get("note"), method: data.get("method"), contact_id,
-        discount: Number(data.get("discount")) || 0, lines: lines().map(l => ({product_id: l.product.id, quantity: l.quantity, unit: l.product.price})),
-        ...(partial ? {payment_mode: "partial", deposit: Number(data.get("deposit")) || 0, due: data.get("due")} : {})});
+      const received = partial ? Number(data.get("deposit")) || 0 : total, amount2 = Number(data.get("amount2")) || 0;
+      if (data.has("mixed") && (amount2 < 1 || amount2 >= received)) throw new Error("Le montant du deuxième moyen doit être compris entre 1 FCFA et la somme reçue.");
+      return api("/api/operations/sale", {request_key, day: data.get("day"), note: data.get("note"), method: data.get("method"), contact_id, tariff,
+        discount: Number(data.get("discount")) || 0, lines: lines().map(l => ({product_id: l.product.id, quantity: l.quantity, unit: priceOf(l.product)})),
+        ...(partial ? {payment_mode: "partial", deposit: received, due: data.get("due")} : {}),
+        ...(data.has("mixed") ? {split: [{method: data.get("method"), amount: received - amount2}, {method: data.get("method2"), amount: amount2}]} : {}),
+        ...(swap ? {exchange: {request_key: swap.request_key, sale_id: swap.sale_id, reason: swap.reason, restock: swap.restock, lines: swap.lines}} : {})});
     },
-    saved: () => { cart.clear(); keep(); },
+    saved: () => { cart.clear(); tariff = ""; exchange = null; keep(); },
     after: item => hooks.receipt(item)});
   form.classList.add("checkout");
   const el = form.elements, part = name => form.querySelector(name);
   const redraw = () => {
     const sum = subtotal(), total = sum - (Number(el.discount.value) || 0);
-    const partial = el.payment_mode.value === "partial", cash = el.method.value === state.data.payments[0];
-    const received = partial ? Number(el.deposit.value) || 0 : total;
+    const partial = el.payment_mode.value === "partial", mixed = el.mixed.checked;
+    // Somme à encaisser maintenant. En cas d’échange, elle est réduite des articles rendus et peut être négative.
+    const received = partial ? Number(el.deposit.value) || 0 : total - (swap?.value || 0);
     el.discount.max = sum;
     part(".credit").hidden = !partial;
+    part(".mixed").hidden = !mixed;
+    for (const option of el.method2.options) option.disabled = option.value === el.method.value;
+    if (el.method2.value === el.method.value) el.method2.value = methods.find(m => m !== el.method.value);
+    el.amount2.required = mixed;
+    el.amount2.max = Math.max(1, received - 1);
+    const second = mixed ? Math.min(Number(el.amount2.value) || 0, received) : 0, first = received - second;
+    part(".mixed-rest").textContent = el.method.value + " : " + fcfa(Math.max(0, first));
     part(".new-client").hidden = el.contact_id.value !== "new";
     el.new_name.required = el.contact_id.value === "new";
     el.due.min = el.day.value;
-    part("[data-total]").textContent = total >= 0 ? fcfa(total) : "—";
+    if (swap) part("[data-new]").textContent = fcfa(Math.max(0, total));
+    part("[data-total-label]").textContent = swap ? (received < 0 ? "À rendre au client" : "À encaisser") : "Total à payer";
+    part("[data-total]").textContent = total >= 0 ? fcfa(swap ? Math.abs(received) : total) : "—";
     part("[data-rest]").hidden = !partial;
     part("[data-rest] dd").textContent = fcfa(Math.max(0, total - received));
-    part(".cash").hidden = !cash || received <= 0;
-    part(".cash-notes").innerHTML = cashChoices(received).map(n => '<button type="button" data-given="' + n + '">' + esc(number.format(n)) + '</button>').join("");
-    const gap = Number(el.given.value) - received, line = part(".cash-change");
+    const cash = el.method.value === cashMethod ? first : mixed && el.method2.value === cashMethod ? second : 0;
+    part(".cash").hidden = cash <= 0;
+    part(".cash-notes").innerHTML = cashChoices(cash).map(n => '<button type="button" data-given="' + n + '">' + esc(number.format(n)) + '</button>').join("");
+    const gap = Number(el.given.value) - cash, line = part(".cash-change");
     line.hidden = !el.given.value;
     line.classList.toggle("short", gap < 0);
     line.textContent = gap < 0 ? "Il manque " + fcfa(-gap) : "Monnaie à rendre : " + fcfa(gap);
-    form.querySelector('.form-footer [type="submit"]').textContent = "Valider la vente · " + (total >= 0 ? fcfa(received) : "—");
+    form.querySelector('.form-footer [type="submit"]').textContent = swap ? (total < 0 || !received ? "Valider l’échange" : (received < 0 ? "Rendre " : "Encaisser ") + fcfa(Math.abs(received))) : "Valider la vente · " + (total >= 0 ? fcfa(received) : "—");
     if (total < 0) formError(form, "La remise dépasse le montant du panier.");
     else if (part(".form-error").textContent.startsWith("La remise")) formError(form, "");
   };
   form.addEventListener("input", redraw);
+  // Un client au tarif de gros fait passer tout le panier à ce tarif
+  el.contact_id.addEventListener("change", () => {
+    if (!tariff && hasWholesale() && people.find(p => p.id === Number(el.contact_id.value))?.wholesale) {
+      setTariff("wholesale");
+      toast("Prix de gros appliqué pour ce client.");
+    }
+  });
   form.addEventListener("click", event => {
     const note = event.target.closest("[data-given]");
     if (note) { el.given.value = note.dataset.given; redraw(); }
@@ -180,8 +240,17 @@ function checkout() {
   delete form.dataset.dirty;
 }
 
+// Appelé depuis le ticket : le retour attend le choix des nouveaux articles
+export function startExchange(value) {
+  exchange = value;
+  keep();
+  if (location.hash === "#sell") void hooks.render(true);
+  else location.hash = "sell";
+}
+
 document.addEventListener("click", event => {
-  const tile = event.target.closest("[data-add]"), step = event.target.closest("[data-step]"), chip = event.target.closest("[data-category]");
+  const tile = event.target.closest("[data-add]"), step = event.target.closest("[data-step]"), chip = event.target.closest("[data-category]"), rate = event.target.closest("[data-tariff]");
+  if (rate) setTariff(rate.dataset.tariff);
   if (tile) { const id = Number(tile.dataset.add); change(id, (cart.get(id) || 0) + 1); }
   if (step) {
     const id = Number(step.dataset.id), selector = '[data-step="' + step.dataset.step + '"][data-id="' + id + '"]', inDialog = dialog.contains(step);
@@ -205,6 +274,7 @@ main.addEventListener("input", event => {
 
 Object.assign(commands, {
   checkout,
+  "stop-exchange": () => { exchange = null; keep(); void hooks.render(true); toast("Échange abandonné. Rien n’a été enregistré."); },
   "clear-cart": () => { const kept = [...cart]; cart.clear(); keep(); update();
     toast("Panier vidé.", false, {label: "Annuler", run: () => { for (const [id, q] of kept) cart.set(id, q); keep(); update(); }}); },
   "sell-product": id => { dialog.close(); change(id, (cart.get(id) || 0) + 1); location.hash = "sell"; }

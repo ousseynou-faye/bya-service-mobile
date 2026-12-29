@@ -1,5 +1,5 @@
 // Textes prêts à envoyer sur WhatsApp : ticket, rappel de paiement et catalogue.
-import {remaining} from "./model.js";
+import {methodLabel, netTotal, remaining, returnedAmount} from "./model.js";
 import {whatsappNumber} from "./outreach.js";
 
 const amount = value => new Intl.NumberFormat("fr-SN").format(value) + " FCFA";
@@ -15,8 +15,11 @@ export function ticketMessage(sale) {
     ...sale.lines.map(l => l.quantity + " × " + l.name + " : " + amount(l.quantity * l.unit)),
     ...(sale.discount ? ["Remise : -" + amount(sale.discount)] : []), "",
     "*Total : " + amount(sale.total) + "*",
-    ...(balance ? ["Reçu : " + amount(sale.total - balance), "Reste à payer : " + amount(balance) +
-      (sale.credit.due ? " avant le " + date(sale.credit.due) : "")] : ["Payé par " + sale.method]),
+    ...(sale.returns ? ["Articles rendus : -" + amount(returnedAmount(sale)), "Total après retour : " + amount(netTotal(sale))] : []),
+    ...(sale.exchange ? ["Échange, articles rendus : -" + amount(sale.exchange.refund),
+      (sale.total < sale.exchange.refund ? "Rendu au client : " : "Différence payée : ") + amount(Math.abs(sale.total - sale.exchange.refund))] : []),
+    ...(balance ? ["Reçu : " + amount(netTotal(sale) - balance), "Reste à payer : " + amount(balance) +
+      (sale.credit.due ? " avant le " + date(sale.credit.due) : "")] : ["Payé par " + methodLabel(sale)]),
     "", "Merci pour votre achat et à bientôt !", ...(sale.shop_phone ? [sale.shop_phone] : [])].join("\n");
 }
 
@@ -30,11 +33,11 @@ export function reminderMessage({name, tickets, shop}) {
     "\n\nVous pouvez régler par Wave, Orange Money ou en boutique, comme cela vous arrange. Merci beaucoup !\n\n" + shop;
 }
 
-export function catalogMessage(products, settings) {
+export function catalogMessage(products, settings, tariff = "") {
   const groups = new Map();
   for (const p of products) if (p.active && p.stock > 0) groups.set(p.category, [...(groups.get(p.category) || []), p]);
   if (!groups.size) throw new Error("Aucun produit en stock à présenter.");
-  return ["*" + settings.shop + "*", "Nos produits disponibles", "",
-    ...[...groups].flatMap(([category, items]) => ["*" + category + "*", ...items.map(p => "• " + p.name + " : " + amount(p.price)), ""]),
+  return ["*" + settings.shop + "*", tariff ? "Nos prix de gros" : "Nos produits disponibles", "",
+    ...[...groups].flatMap(([category, items]) => ["*" + category + "*", ...items.map(p => "• " + p.name + " : " + amount(tariff && p.wholesale || p.price)), ""]),
     "Pour commander, répondez à ce message." + (settings.phone ? "\n" + settings.phone : "")].join("\n");
 }

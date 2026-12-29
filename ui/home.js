@@ -26,13 +26,17 @@ function shortcut(label, action, symbol) {
 
 // Liste d’actions : seules les lignes utiles s’affichent
 function todo(view) {
-  const rows = [], {expected, backup} = state.data, alerts = stockAlerts();
+  const rows = [], {expected, owed, expiring, today, backup} = state.data, alerts = stockAlerts();
   const row = (tone, symbol, title, hint, action) => rows.push('<li class="' + tone + '"><button type="button" data-action="' + action + '">' + icon(symbol) +
     '<span><strong>' + esc(title) + '</strong><small>' + esc(hint) + '</small></span>' + icon("arrow") + '</button></li>');
   if (!activeProducts().length) row("info", "box", "Ajouter le premier produit", "Le catalogue est vide", "new-product");
   if (!view.session) row("info", "wallet", "Ouvrir la caisse", "Indiquez les espèces du matin", "drawer-open-today");
   if (expected.length) row("bad", "clock", fcfa(expected.reduce((sum, s) => sum + s.balance, 0)) + " à recevoir",
     plural(expected.length, "paiement arrivé à échéance", "paiements arrivés à échéance"), "expected-payments");
+  const late = owed.filter(o => o.due && o.due <= today), expired = expiring.filter(lot => lot.expired).length;
+  if (late.length) row("bad", "stack", fcfa(late.reduce((sum, o) => sum + o.balance, 0)) + " à régler", plural(late.length, "dette fournisseur à échéance", "dettes fournisseurs à échéance"), "owed-list");
+  if (expiring.length) row(expired ? "bad" : "warn", "calendar", plural(expiring.length, "lot à écouler", "lots à écouler"),
+    expired ? plural(expired, "lot est périmé", "lots sont périmés") : "Date de péremption dans moins de 60 jours", "expiring-list");
   if (alerts.length) {
     const out = alerts.filter(p => !p.stock).length;
     row("warn", "alert", plural(alerts.length, "produit à commander", "produits à commander"), out ? plural(out, "rupture", "ruptures") + " de stock" : "Stock sous le seuil d’alerte", "open-replenish");
@@ -78,13 +82,14 @@ function topPanel({top}) {
 }
 
 export function saleStatus(sale) {
-  return sale.canceled_at ? badge("Annulée", "bad") : sale.balance ? badge("Reste " + fcfa(sale.balance), "warn") : badge("Payé", "good");
+  return sale.canceled_at ? badge("Annulée", "bad") : sale.balance ? badge("Reste " + fcfa(sale.balance), "warn") :
+    sale.returned ? badge(sale.total ? "Retour partiel" : "Rendu") : badge("Payé", "good");
 }
 
 function salesPanel({sales}) {
   return '<section class="panel">' + titlebar("Dernières ventes", "", button("Tous les tickets", "home-tickets", {style: "subtle", small: true})) +
     (sales.length ? '<ul class="sale-list">' + sales.map(sale => '<li><button type="button" data-action="detail" data-id="' + sale.id + '"><span><strong>' +
-      esc(sale.contact_name || "Cliente de passage") + '</strong><small>' + esc(sale.number + ", " + (sale.day === state.data.today ? "aujourd’hui" : shortDate.format(new Date(sale.day))) + ", " + sale.method) +
+      esc(sale.contact_name || "Client de passage") + '</strong><small>' + esc(sale.number + ", " + (sale.day === state.data.today ? "aujourd’hui" : shortDate.format(new Date(sale.day))) + ", " + sale.method) +
       '</small></span><span class="sale-amount"><b>' + esc(fcfa(sale.total)) + '</b>' + saleStatus(sale) + '</span></button></li>').join("") + '</ul>' :
       '<p class="quiet">Vos ventes apparaîtront ici.</p>') + '</section>';
 }
@@ -105,7 +110,7 @@ export function renderHome(view) {
   series = view.series;
   const started = view.sales.length || view.month.count;
   return '<div class="home"><div class="home-top">' + dayPanel(view) + '<div class="home-side"><nav class="shortcuts" aria-label="Actions rapides">' +
-    shortcut("Achat", "new-purchase", "stack") + shortcut("Dépense", "new-expense", "wallet") + shortcut("Produit", "new-product", "box") + shortcut("Cliente", "new-client", "people") + '</nav>' +
+    shortcut("Achat", "new-purchase", "stack") + shortcut("Dépense", "new-expense", "wallet") + shortcut("Produit", "new-product", "box") + shortcut("Client", "new-client", "people") + '</nav>' +
     (started ? todo(view) : "") + '</div></div>' + (started ? "" : firstSteps(view)) + '<div class="home-grid"' + (started ? "" : " hidden") + '>' + trendPanel() + monthPanel(view) + salesPanel(view) + topPanel(view) + '</div></div>';
 }
 

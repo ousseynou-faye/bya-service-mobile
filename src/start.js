@@ -1,4 +1,5 @@
 import {backupAsFile, download, request} from "./local-api.js";
+import {tidyPhotos} from "./storage.js";
 
 const status = document.getElementById("offline-status");
 window.byaLocal = Object.freeze({request, download, backupAsFile});
@@ -36,4 +37,6 @@ async function prepareOffline() {
 }
 
 void prepareOffline();
+// Un échec ici n’empêche pas d’ouvrir la boutique : le rangement sera refait à la prochaine ouverture
+try { await tidyPhotos(); } catch (error) { console.warn(error); }
 await import("../ui/app.js");

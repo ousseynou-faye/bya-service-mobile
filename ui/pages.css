@@ -199,3 +199,33 @@ main[data-page=contacts] > .segments { margin-bottom: 14px; }
 .finder { min-height: min(420px, 60dvh); } .finder h3 { margin: 18px 0 4px; color: var(--muted); font-size: 14px; }
 .finder li button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; text-align: start; } .finder li button:is(:hover, :focus-visible) { background: var(--tint); } .finder li .icon { color: var(--brand-ink); } .finder :is(strong, small) { display: block; line-height: 1.35; } .finder strong { font-weight: 620; } .finder small { color: var(--muted); } .finder .quiet { padding: 24px 0; }
 @media (max-width: 760px) { .identity { grid-template-columns: minmax(0, 1fr); } }
+
+/* 9. Version 3.2 : tarifs, paiement mixte, retours, packs, péremption et code d’accès ===== */
+.pos-top, .checkout-head { display: flex; align-items: center; gap: 12px; } .pos-filter { grid-template-columns: minmax(0, 1fr); } .pos-top .search-field { flex: 1 1 0; } .pos-top .search-field input { min-width: 0; } .pos-top .segments { flex: none; }
+.checkout-head { justify-content: space-between; min-height: 40px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 620; cursor: pointer; } .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--brand); }
+.mixed-box:not([hidden]) { margin-top: -8px; } .mixed-rest { grid-column: 1 / -1; padding: 9px 14px; border-radius: 10px; background: var(--tint); font-weight: 680; }
+.exchange-note { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding: 12px 14px; border-radius: var(--r); background: var(--tint); } .exchange-note > .icon { flex: none; width: 24px; height: 24px; color: var(--brand-ink); }
+.exchange-note p { flex: 1; } .exchange-note :is(strong, small) { display: block; line-height: 1.35; } .exchange-note small { color: var(--ink-2); }
+.catalog-price small { display: block; color: var(--muted); font-size: 13px; font-weight: 560; }
+.entry.dated { grid-template-columns: minmax(0, 1fr) 84px 130px 160px 44px; }
+.lot-line { display: grid; grid-template-columns: minmax(0, 1fr) 120px 44px; align-items: end; gap: 12px; padding: 10px 0; }
+.pack-line { display: grid; grid-template-columns: minmax(0, 1fr) 90px 44px; align-items: end; gap: 12px; padding: 8px 0; } .pack-editor .btn { margin: 6px 0 10px; }
+.segments.wide, .form-grid > .segments.full { display: flex; }
+.return-line { display: grid; grid-template-columns: minmax(0, 1fr) 100px; align-items: center; gap: 12px; padding: 10px 0; } .return-line + .return-line { border-top: 1px solid var(--line); }
+.return-line :is(strong, small) { display: block; line-height: 1.35; } .return-line small { color: var(--muted); }
+.receipt .pack-text { display: block; color: var(--muted); font-size: 13px; font-weight: 450; }
+.due-list :is(.art, .product-photo) { width: 46px; height: 46px; }
+.recovery { margin: 18px 0; padding: 18px; border-radius: var(--r); background: var(--tint); font-size: 26px; font-weight: 780; letter-spacing: .08em; text-align: center; user-select: all; }
+#lock-panel .field { margin-bottom: 14px; }
+dialog.lock { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; background: var(--deep); color: var(--on-deep); }
+dialog.lock[open] { display: grid; place-items: center; } dialog.lock::backdrop { background: var(--deep); }
+.lock-box { --focus: var(--honey); display: grid; justify-items: center; gap: 14px; width: min(340px, 100vw - 48px); text-align: center; }
+.lock-box > .icon { width: 40px; height: 40px; color: var(--honey); } .lock-box h1 { font-size: 26px; } .lock-box p { color: var(--on-deep-2); }
+.lock-box input { width: 100%; min-height: 60px; border: 1px solid var(--on-deep-2); border-radius: 14px; background: transparent; color: var(--on-deep); font-size: 26px; font-weight: 700; letter-spacing: .3em; text-align: center; } .lock-box input:not([type=password]) { font-size: 20px; letter-spacing: .08em; }
+.lock-box input:focus { outline: 3px solid var(--honey); outline-offset: 2px; } .lock-box .btn { width: 100%; }
+.lock-box .lock-error { min-height: 24px; color: var(--honey); font-weight: 650; } .lock-link { min-height: 44px; border: 0; background: none; color: var(--on-deep-2); text-decoration: underline; }
+@media (max-width: 640px) {
+  .entry.dated { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; } .entry.dated > .field:nth-of-type(4) { grid-column: 1 / 3; grid-row: 3; }
+  .pos-top .segments button { padding-inline: 9px; }
+}
