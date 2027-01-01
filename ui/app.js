@@ -18,6 +18,7 @@ function navLink(key, count) {
     (count ? '<b class="nav-count" title="' + count + ' produit(s) à surveiller">' + count + '</b>' : '') + '</a>';
 }
 
+phone.addEventListener("change", () => { if (state.data) navigation(); });
 function navigation() {
   const count = stockAlerts().length;
   document.getElementById("navigation").innerHTML = menu.map(([title, keys]) => '<section><h2>' + title + '</h2>' +
@@ -30,7 +31,8 @@ function navigation() {
   // Le bouton Menu porte le repère de la page quand elle n’a pas sa place dans la barre
   menuButton.toggleAttribute("data-current", !["dashboard", "products", "sell", "cash"].includes(state.page));
   document.getElementById("brand-name").textContent = state.data.settings.shop;
-  document.getElementById("section-title").textContent = sections[state.page][0];
+  // Sur téléphone, l’accueil porte le nom de la boutique : le menu, qui l’affiche ailleurs, est fermé
+  document.getElementById("section-title").textContent = state.page === "dashboard" && phone.matches ? state.data.settings.shop : sections[state.page][0];
   document.getElementById("version").textContent = "Version " + state.data.version;
   document.title = sections[state.page][0] + ", " + state.data.settings.shop;
 }
