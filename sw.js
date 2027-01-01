@@ -1,9 +1,9 @@
 const scope = self.registration.scope;
 const prefix = `bya-mobile:${scope}:`;
-const cacheName = prefix + "3.2.0";
+const cacheName = prefix + "3.3.0";
 const landing = new URL("index.html", scope).href;
 const files = ["index.html", "manifest.webmanifest", "assets/accueil.webp", "assets/favicon.svg",
-  "assets/icon-192.png", "assets/icon-512.png", "assets/fonts/figtree.woff2",
+  "assets/icon-192.png", "assets/icon-512.png", "assets/fonts/archivo.woff2",
   "ui/styles.css", "ui/pages.css", "ui/theme.css", "ui/theme.js", "ui/app.js", "ui/core.js", "ui/art.js", "ui/charts.js",
   "ui/home.js", "ui/sell.js", "ui/search.js", "ui/lock.js",
   "src/start.js", "src/model.js", "src/reports.js", "src/insights.js", "src/messages.js", "src/storage.js", "src/backup.js",
@@ -32,7 +32,10 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== new URL(scope).origin) return;
+  // Sans « ?… » ni « #… » : une adresse comme ./#sell doit aussi ouvrir la page gardée en mémoire,
+  // sinon une page récente se mélange avec le code d’une version plus ancienne
   url.search = "";
+  url.hash = "";
   const target = request.mode === "navigate" && (url.href === scope || url.href === landing) ? landing : url.href;
   if (!urls.has(target)) return;
   event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(target)) ?? fetch(request)));
