@@ -8,7 +8,7 @@ const longWeekday = new Intl.DateTimeFormat("fr-SN", {weekday: "long", day: "num
 
 // Regroupe les jours : par semaine au-delà de deux mois, par mois au-delà de six
 export function bucket(series) {
-  if (series.length <= 62) return series.map(p => ({total: p.total, tick: shortDate.format(new Date(p.day)).replace(".", ""), label: longWeekday.format(new Date(p.day))}));
+  if (series.length <= 62) return series.map(p => ({total: p.total, tick: shortDate.format(new Date(p.day)).replace(".", ""), label: longWeekday.format(new Date(p.day)).replace(" 1 ", " 1er ")}));
   const monthly = series.length > 190, groups = new Map();
   series.forEach((p, i) => {
     const key = monthly ? p.day.slice(0, 7) : Math.floor(i / 7);

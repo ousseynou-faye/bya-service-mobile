@@ -10,6 +10,7 @@ Référence pour garder une interface cohérente lors des prochaines évolutions
 | **Une page, une structure** | Barre du haut (titre, recherche, action principale), onglets s’il y a plusieurs vues, période ou filtres, chiffres, liste. Toujours dans cet ordre. |
 | **Signaler les exceptions** | Un produit disponible, une vente payée ou une dépense valide n’ont pas de badge. Seul ce qui demande une action est coloré. |
 | **Toute la ligne s’ouvre** | On touche une ligne pour voir la fiche ou le ticket. Pas de bouton « Voir » répété. |
+| **L’accueil, vitrine de la boutique** | La photo des savons porte le total du jour. Sans vente, les repères parlent d’hier et de la semaine : jamais une page de zéros. |
 | **Le chiffre d’abord** | Montant en gras, unité « FCFA » plus discrète, chiffres alignés à droite et de même largeur. |
 | **Autonome** | Police, images et code sont dans le dépôt. La politique de sécurité (CSP `self`) interdit tout chargement externe. |
 
@@ -37,6 +38,7 @@ Référence pour garder une interface cohérente lors des prochaines évolutions
 | `--honey` | `#eaa92f` | `#eaa92f` | Vente uniquement, plus l’objectif et les compteurs |
 | `--canvas`, `--surface`, `--raised`, `--sunken` | gris prune très clairs | prunes très sombres | Fond, surface, en-tête de tableau, creux (choix, barres) |
 | `--edge` | `#998a94` | `#7d6674` | Contour des champs, visible à 3:1 |
+| `--wall`, `--wall-2`, `--wall-ink` | pêche, texte prune | prune, texte clair | Mur de la photo sur l’accueil et texte posé dessus |
 | `--good` / `--warn` / `--bad` | vert, ambre, rouge | variantes claires | États, toujours accompagnés d’un mot |
 
 Tous les textes atteignent un contraste de 4,5:1 (3:1 pour les très grands), en clair et en sombre.
@@ -47,7 +49,7 @@ Archivo, police libre (licence OFL dans `app/assets/fonts/OFL.txt`), un seul fic
 
 | Usage | Taille |
 | --- | --- |
-| Total du jour | 44 à 64 px |
+| Total du jour | 44 à 60 px (34 à 46 px à partir d’un million) |
 | Grand chiffre | 30 px |
 | Titre de page | 21 px (19 px sur téléphone) |
 | Chiffre d’un bandeau | 22 px |
@@ -57,7 +59,7 @@ Archivo, police libre (licence OFL dans `app/assets/fonts/OFL.txt`), un seul fic
 
 ## 5. Formes et espaces
 
-Rayons selon l’importance : 6 px dans un choix, 8 px pour les boutons et les champs, 12 px pour les surfaces, 16 px pour les fenêtres. Une seule ombre, réservée à ce qui flotte (fenêtre, notification, bouton Encaisser). Sur téléphone, les surfaces vont d’un bord à l’autre de l’écran.
+Rayons selon l’importance : 6 px dans un choix, 8 px pour les boutons et les champs, 12 px pour les surfaces, 16 px pour les fenêtres. Une seule ombre, réservée à ce qui flotte (fenêtre, notification, bouton Encaisser). Sur téléphone, les surfaces vont d’un bord à l’autre de l’écran, sauf sur l’accueil, qui garde des cartes détachées pour repérer chaque bloc d’un coup d’œil.
 
 ## 6. Écrans
 
@@ -85,6 +87,7 @@ Rayons selon l’importance : 6 px dans un choix, 8 px pour les boutons et les c
 | Réglage | `setting(titre, explication, commandes)` |
 | État vide | `empty(titre, explication, action)` |
 | Fenêtres | `showDialog()`, `dialogForm()`, confirmation intégrée avec `askInline()`, deux colonnes avec `.sheet-columns` |
+| Accueil | `.day` (vitrine et trois repères), `.shortcuts` (une teinte par geste), `.ring` (objectif), `.shelf` (meilleures ventes) |
 | Ticket | `.receipt`, `.paper` : papier au bord dentelé |
 
 ## 8. Ajouter un ingrédient ou une forme de produit
