@@ -21,6 +21,8 @@ const icons = {
   close: '<path d="m6 6 12 12m0-12L6 18"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
   minus: '<path d="M5 12h14"/>',
+  back: '<path d="m15 5-7 7 7 7"/>',
+  next: '<path d="m9 5 7 7-7 7"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
   share: '<path d="M12 15V3m-4 4 4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
   chat: '<path d="M4 20l1.300-4A8 8 0 1 1 8.500 19L4 20Z"/><path d="M9 9.500c0 3 2.500 5.500 5.500 5.500l1-1.700-2-1-1 .8a4 4 0 0 1-1.600-1.600l.8-1-1-2L9 9.500Z"/>',
@@ -32,12 +34,14 @@ const icons = {
   print: '<path d="M7 8V3h10v5m-10 9H3V9h18v8h-4m-10-3h10v7H7v-7Z"/>'
 };
 
-// Rubriques : [titre, icône]
+// Rubriques : [titre, icône], puis leur classement dans le menu
 const sections = {
   dashboard: ["Accueil", "grid"], sell: ["Vendre", "cart"], cash: ["Caisse et tickets", "receipt"],
   products: ["Produits", "box"], stock: ["Achats et stock", "stack"], replenish: ["À commander", "alert"],
   contacts: ["Contacts", "people"], reports: ["Finances", "trend"], expenses: ["Dépenses", "wallet"], settings: ["Paramètres", "gear"]
 };
+
+const menu = [["Vente", ["dashboard", "sell", "cash"]], ["Stock", ["products", "stock", "replenish"]], ["Gestion", ["reports", "expenses", "contacts"]]];
 
 const state = {
   page: "dashboard", view: 0, data: null, periods: {},
@@ -58,6 +62,7 @@ const money = new Intl.NumberFormat("fr-SN", {maximumFractionDigits: 0});
 const number = new Intl.NumberFormat("fr-SN");
 const longDate = new Intl.DateTimeFormat("fr-SN", {day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});
 const shortDate = new Intl.DateTimeFormat("fr-SN", {day: "2-digit", month: "short", timeZone: "UTC"});
+const mediumDate = new Intl.DateTimeFormat("fr-SN", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
 const weekday = new Intl.DateTimeFormat("fr-SN", {weekday: "short", timeZone: "UTC"});
 const compactNumber = new Intl.NumberFormat("fr-SN", {notation: "compact", maximumFractionDigits: 1});
 const channels = {sale: "Vente", purchase: "Achat", adjust: "Ajustement", return: "Vente annulée", correction: "Correction de vente", back: "Retour client", void: "Achat annulé"};
@@ -75,7 +80,10 @@ function esc(value) {
   })[char]);
 }
 
-function fcfa(value) { return money.format(value) + " FCFA"; }
+function fcfa(value) { return money.format(value).replace("-", "−") + " FCFA"; }
+// Montant en HTML : l’unité reste plus discrète que le chiffre
+const quietUnit = html => html.replace(/ FCFA/g, '\u00a0<span class="unit">FCFA</span>');
+const amountHtml = value => quietUnit(esc(fcfa(value)));
 function stockCost(cents) { return number.format((cents + 50n) / 100n) + " FCFA"; }
 function pretty(day) { return longDate.format(new Date(day + "T00:00:00Z")); }
 function dayOffset(day, offset) {
@@ -116,9 +124,22 @@ function empty(title, description = "", action = "") {
     esc(title) + '</strong></p>' + (description ? '<p>' + esc(description) + '</p>' : '') + action + '</div>';
 }
 
-function heading(title, description, action = "") {
-  return '<header class="page-heading"><div><p class="print-only">' + esc(state.data.settings.shop) + '</p><h1>' + esc(title) + '</h1>' + (description ? '<p>' + esc(description) + '</p>' : '') +
-    '</div>' + (action ? '<div class="actions">' + action + '</div>' : '') + '</header>';
+// Haut de page. Le titre visible et l’action principale (primary) sont dans la barre du haut ;
+// la page garde une ligne facultative : une précision à gauche, une action secondaire (side) à droite.
+function heading(title, {note = "", side = "", primary = ""} = {}) {
+  return '<header class="page-heading"><p class="print-only">' + esc(state.data.settings.shop) + '</p><h1>' + esc(title) + '</h1>' +
+    (primary ? '<div data-top hidden>' + primary + '</div>' : '') +
+    (note || side ? '<div class="page-line"><p>' + esc(note) + '</p>' + side + '</div>' : '') + '</header>';
+}
+
+// Message placé dans la page, avec une action facultative
+function notice(tone, symbol, text, action = "") {
+  return '<div class="notice ' + tone + '">' + icon(symbol) + '<p>' + esc(text) + '</p>' + action + '</div>';
+}
+
+// Réglage : explication à gauche, commandes à droite
+function setting(title, description, body, id = "") {
+  return '<section class="setting"' + (id ? ' id="' + id + '"' : '') + '><div><h2>' + esc(title) + '</h2><p>' + esc(description) + '</p></div><div class="setting-body">' + body + '</div></section>';
 }
 
 function titlebar(title, description = "", action = "") {
@@ -129,6 +150,7 @@ function titlebar(title, description = "", action = "") {
 // Tableau accessible. Les en-têtes des colonnes chiffrées sont alignés à droite.
 // Les tableaux courts (3 colonnes au plus, sans actions) restent des tableaux sur mobile ;
 // les autres deviennent des cartes. options.compact force le mode tableau, options.className ajoute une classe.
+// options.open(item) rend [action, id] : toute la ligne devient cliquable (le clavier passe par opener()).
 function table(headers, items, render, emptyMessage, emptyHint = "", options = {}) {
   if (!items.length) return empty(emptyMessage, emptyHint);
   const rows = items.map(item => {
@@ -139,10 +161,16 @@ function table(headers, items, render, emptyMessage, emptyHint = "", options = {
   const compact = options.compact ?? (headers.length <= 3 && !headers.includes("Actions"));
   return '<div class="table-wrap' + (compact ? " compact" : "") + (options.className ? " " + options.className : "") +
     '" tabindex="0" role="region" aria-label="Tableau"><table role="table"><thead role="rowgroup"><tr role="row">' +
-    headers.map((label, i) => '<th role="columnheader" scope="col"' + (numeric[i] ? ' class="numeric"' : '') + '>' + esc(label) + '</th>').join("") +
-    '</tr></thead><tbody role="rowgroup">' + rows.map(cells => '<tr role="row">' + cells + '</tr>').join("") +
+    headers.map((label, i) => '<th role="columnheader" scope="col"' + (numeric[i] ? ' class="numeric"' : '') + '>' + (label === "Actions" ? '<span class="sr">Actions</span>' : esc(label)) + '</th>').join("") +
+    '</tr></thead><tbody role="rowgroup">' + rows.map((cells, i) => {
+      const [action, id] = options.open?.(items[i]) || [];
+      return '<tr role="row"' + (action ? ' data-action="' + action + '" data-id="' + esc(id) + '"' : '') + '>' + cells + '</tr>';
+    }).join("") +
     '</tbody></table></div>';
 }
+
+// Premier intitulé d’une ligne cliquable : accessible au clavier
+const opener = (label, action, id) => '<button type="button" class="opener" data-action="' + action + '" data-id="' + esc(id) + '">' + esc(label) + '</button>';
 
 // Initiales d’un contact, affichées dans une pastille colorée (couleur stable selon le nom)
 function avatar(name) {
@@ -158,11 +186,10 @@ const td = (html, cls = "") => '<td' + (cls ? ' class="' + cls + '"' : '') +
 const figures = (items, extra = "") => '<div class="figures"' + extra + '>' + items.join("") + '</div>';
 
 function stat(label, value, blurb = "", options = {}) {
-  return '<div class="figure' + (options.tone ? " " + options.tone : "") + '"><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong>' +
+  return '<div class="figure' + (options.tone ? " " + options.tone : "") + '"><span>' + esc(label) + '</span><strong>' + quietUnit(esc(value)) + '</strong>' +
     (options.delta || "") + (blurb ? '<small>' + esc(blurb) + '</small>' : '') + '</div>';
 }
 
-// Évolution par rapport à une période nommée. goodUp = false pour les dépenses.
 // Évolution par rapport à la période précédente. goodUp = false pour les dépenses.
 function delta(current, previous, goodUp = true) {
   if (!(previous > 0)) return "";
@@ -235,12 +262,13 @@ function productVisual(p) {
 
 const hasExpired = p => state.data.expiring.some(lot => lot.id === p.id && lot.expired);
 
-function productStatus(p) {
+// État d’un produit. exception : ne signale que ce qui demande une action.
+function productStatus(p, exception = false) {
   if (!p.active) return badge("Archivé");
   if (hasExpired(p)) return badge("Périmé", "bad");
-  if (p.pack) return p.stock ? badge("Pack") : badge("Pack incomplet", "bad");
+  if (p.pack) return p.stock ? (exception ? "" : badge("Pack")) : badge("Pack incomplet", "bad");
   if (!p.stock) return badge("Rupture", "bad");
-  return p.stock <= p.threshold ? badge("Stock bas", "warn") : badge("Disponible", "good");
+  return p.stock <= p.threshold ? badge("Stock bas", "warn") : exception ? "" : badge("Disponible", "good");
 }
 
 function searchText(value) {
@@ -402,4 +430,4 @@ main.addEventListener("click", event => {
 const chatLink = (label, href, style = "secondary", small = false) =>
   '<a class="btn ' + style + (small ? " small" : "") + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + icon("chat") + esc(label) + '</a>';
 
-export {activeProducts, api, askInline, avatar, badge, button, channels, chatLink, closeDialog, commands, compactNumber, currentPeriod, dayOffset, delta, dialog, dialogForm, empty, esc, fcfa, field, figures, financePresets, formError, formHtml, formObject, hasExpired, heading, hooks, icon, icons, initialPeriod, input, journalTypes, leadIcon, link, longDate, main, money, number, paged, paymentField, phone, phoneDisplay, pick, pretty, productName, productStatus, productVisual, queryPeriod, requestKey, row, rows, rowsByDay, searchText, sections, selectOptions, share, shortDate, showDialog, stat, state, stockAlerts, stockCost, stockedProducts, table, td, titlebar, toast, weekday};
+export {activeProducts, amountHtml, api, askInline, avatar, badge, button, channels, chatLink, closeDialog, commands, compactNumber, currentPeriod, dayOffset, delta, dialog, dialogForm, empty, esc, fcfa, field, figures, financePresets, formError, formHtml, formObject, hasExpired, heading, hooks, icon, icons, initialPeriod, input, journalTypes, leadIcon, link, longDate, main, mediumDate, menu, money, notice, number, opener, paged, paymentField, phone, phoneDisplay, pick, pretty, productName, productStatus, productVisual, queryPeriod, quietUnit, requestKey, row, rows, rowsByDay, searchText, sections, selectOptions, setting, share, shortDate, showDialog, stat, state, stockAlerts, stockCost, stockedProducts, table, td, titlebar, toast, weekday};

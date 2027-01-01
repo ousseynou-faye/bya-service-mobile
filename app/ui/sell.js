@@ -1,5 +1,5 @@
 // Caisse tactile : on touche les produits, le panier se remplit, puis on encaisse.
-import {activeProducts, api, commands, dialog, dialogForm, empty, esc, fcfa, field, formError, hasExpired, heading, hooks, icon, input, main, number,
+import {activeProducts, amountHtml, api, commands, dialog, dialogForm, empty, esc, fcfa, field, formError, hasExpired, heading, hooks, icon, input, main, number,
   pick, productVisual, requestKey, searchText, state, toast} from "./core.js";
 
 const STORE = "bya-panier", EXTRA = "bya-panier-options";
@@ -66,24 +66,24 @@ function tiles() {
     const quantity = cart.get(p.id) || 0;
     return '<button type="button" class="pos-tile" data-add="' + p.id + '"' + (p.stock ? "" : " disabled") + (quantity ? ' data-picked' : '') +
       ' aria-label="' + esc("Ajouter " + p.name + ", " + fcfa(priceOf(p))) + '">' + productVisual(p) +
-      '<b class="pos-count"' + (quantity ? "" : " hidden") + '>' + quantity + '</b><strong>' + esc(p.name) + '</strong><span class="pos-price">' + esc(fcfa(priceOf(p))) +
+      '<b class="pos-count"' + (quantity ? "" : " hidden") + '>' + quantity + '</b><strong>' + esc(p.name) + '</strong><span class="pos-price">' + amountHtml(priceOf(p)) +
       '</span><small class="' + (p.stock > p.threshold && !hasExpired(p) ? "" : "low") + '">' + (hasExpired(p) ? "Périmé, à vérifier" : p.stock ? number.format(p.stock) + (p.pack ? " possibles" : " en stock") : "Rupture") + '</small></button>';
   }).join("");
 }
 
 function cartLines() {
   return '<ul class="cart-lines">' + lines().map(({product: p, quantity}) => '<li>' + productVisual(p) + '<div><strong>' + esc(p.name) + '</strong><small>' +
-    esc(fcfa(priceOf(p))) + ' l’unité' + (tariff && p.wholesale ? ", prix de gros" : "") + '</small></div><b>' + esc(fcfa(priceOf(p) * quantity)) + '</b><div class="stepper" role="group" aria-label="' + esc("Quantité de " + p.name) + '">' +
+    amountHtml(priceOf(p)) + ' l’unité' + (tariff && p.wholesale ? ", prix de gros" : "") + '</small></div><b>' + amountHtml(priceOf(p) * quantity) + '</b><div class="stepper" role="group" aria-label="' + esc("Quantité de " + p.name) + '">' +
     '<button type="button" data-step="-1" data-id="' + p.id + '" aria-label="Retirer une unité">' + icon("minus") + '</button>' +
     '<input type="number" inputmode="numeric" min="0" max="' + room(p.id) + '" step="1" value="' + quantity + '" data-quantity="' + p.id + '" aria-label="Quantité">' +
     '<button type="button" data-step="1" data-id="' + p.id + '" aria-label="Ajouter une unité"' + (quantity >= room(p.id) ? " disabled" : "") + '>' + icon("plus") + '</button></div></li>').join("") + '</ul>';
 }
 
 function ticket() {
-  if (!cart.size || !lines().length) return '<div class="cart-empty"><h2>Panier</h2><p>Touchez un produit pour l’ajouter.</p></div>';
+  if (!cart.size || !lines().length) return '<div class="cart-empty">' + icon("cart") + '<h2>Panier vide</h2><p>Touchez un produit pour l’ajouter.</p></div>';
   return '<div class="cart-head"><h2>Panier</h2><button type="button" class="btn subtle small" data-action="clear-cart">Vider</button></div>' + cartLines() +
-    '<div class="cart-foot"><p><span>' + plural(units(), "article") + '</span><strong>' + esc(fcfa(subtotal())) + '</strong></p>' +
-    '<button type="button" class="btn primary large" data-action="checkout">Encaisser</button></div>';
+    '<div class="cart-foot"><p><span>' + plural(units(), "article") + '</span><strong>' + amountHtml(subtotal()) + '</strong></p>' +
+    '<button type="button" class="btn light large" data-action="checkout">Encaisser</button></div>';
 }
 
 const tariffPicker = () => '<div class="segments small" role="group" aria-label="Tarif">' + [["", "Détail"], ["wholesale", "Gros"]].map(([key, label]) =>
@@ -98,11 +98,11 @@ function setTariff(value) {
   update();
 }
 
-const exchangeNote = () => exchange ? '<div class="exchange-note">' + icon("swap") + '<p><strong>Échange du ticket ' + esc(exchange.number) + '</strong><small>' + esc(fcfa(exchange.value)) +
+const exchangeNote = () => exchange ? '<div class="exchange-note">' + icon("swap") + '<p><strong>Échange du ticket ' + esc(exchange.number) + '</strong><small>' + amountHtml(exchange.value) +
   ' à déduire. Choisissez les nouveaux articles.</small></p><button type="button" class="btn subtle small" data-action="stop-exchange">Abandonner</button></div>' : "";
 
 const bar = () => cart.size && lines().length ? '<button type="button" class="pos-bar" data-action="checkout"><b>' + number.format(units()) + '</b><span>Encaisser</span><strong>' +
-  esc(fcfa(subtotal())) + '</strong></button>' : "";
+  amountHtml(subtotal()) + '</strong></button>' : "";
 
 function update() {
   const root = main.querySelector(".pos");
@@ -127,8 +127,8 @@ function update() {
 export function renderSell() {
   if (!hasWholesale()) tariff = "";
   lines();
-  if (!activeProducts().length) return heading("Vendre", "") + empty("Votre catalogue est vide", "Ajoutez un premier produit, puis enregistrez un achat pour l’avoir en stock.",
-    '<button type="button" class="btn primary" data-action="new-product">' + icon("plus") + 'Ajouter un produit</button>');
+  if (!activeProducts().length) return heading("Vendre") + '<div class="list-panel">' + empty("Votre catalogue est vide", "Ajoutez un premier produit, puis enregistrez un achat pour l’avoir en stock.",
+    '<button type="button" class="btn primary" data-action="new-product">' + icon("plus") + 'Ajouter un produit</button>') + '</div>';
   const categories = [...new Set(activeProducts().map(p => p.category))].sort((a, b) => a.localeCompare(b, "fr"));
   if (!categories.includes(category)) category = "";
   return '<div class="pos"><section class="pos-catalog" aria-label="Produits"><h1 class="sr">Vendre</h1>' + exchangeNote() + '<div class="pos-filter"><div class="pos-top">' +
@@ -167,7 +167,7 @@ function checkout() {
       '<div class="cash-notes"></div><p class="cash-change" aria-live="polite" hidden></p></div>' +
       '<details class="more"' + (swap ? " hidden" : "") + '><summary>Date et note</summary><div>' + field("Date de la vente", input("day", today, 'type="date" required max="' + today + '"')) +
       field("Note", '<textarea name="note" maxlength="300"></textarea>') + '</div></details>' +
-      '<dl class="checkout-total" aria-live="polite"><div' + (swap ? '><dt>Nouveaux articles</dt><dd data-new></dd></div><div><dt>Articles rendus</dt><dd>− ' + esc(fcfa(swap.value)) + '</dd></div><div' : '') +
+      '<dl class="checkout-total" aria-live="polite"><div' + (swap ? '><dt>Nouveaux articles</dt><dd data-new></dd></div><div><dt>Articles rendus</dt><dd>− ' + amountHtml(swap.value) + '</dd></div><div' : '') +
       '><dt data-total-label>Total à payer</dt><dd data-total></dd></div><div data-rest hidden><dt>Reste à payer</dt><dd></dd></div></dl></div>',
     submit: async data => {
       const total = subtotal() - (Number(data.get("discount")) || 0);
@@ -190,6 +190,7 @@ function checkout() {
     saved: () => { cart.clear(); tariff = ""; exchange = null; keep(); },
     after: item => hooks.receipt(item)});
   form.classList.add("checkout");
+  form.querySelector('[type="submit"]').classList.replace("primary", "light");
   const el = form.elements, part = name => form.querySelector(name);
   const redraw = () => {
     const sum = subtotal(), total = sum - (Number(el.discount.value) || 0);
@@ -220,7 +221,7 @@ function checkout() {
     line.hidden = !el.given.value;
     line.classList.toggle("short", gap < 0);
     line.textContent = gap < 0 ? "Il manque " + fcfa(-gap) : "Monnaie à rendre : " + fcfa(gap);
-    form.querySelector('.form-footer [type="submit"]').textContent = swap ? (total < 0 || !received ? "Valider l’échange" : (received < 0 ? "Rendre " : "Encaisser ") + fcfa(Math.abs(received))) : "Valider la vente · " + (total >= 0 ? fcfa(received) : "—");
+    form.querySelector('.form-footer [type="submit"]').textContent = swap ? (total < 0 || !received ? "Valider l’échange" : (received < 0 ? "Rendre " : "Encaisser ") + fcfa(Math.abs(received))) : total >= 0 ? "Valider la vente, " + fcfa(received) : "Valider la vente";
     if (total < 0) formError(form, "La remise dépasse le montant du panier.");
     else if (part(".form-error").textContent.startsWith("La remise")) formError(form, "");
   };

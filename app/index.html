@@ -10,7 +10,7 @@
   <title>Bya Service — Gestion boutique</title>
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
   <script src="./ui/theme.js"></script>
-  <link rel="preload" href="./assets/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./ui/styles.css">
   <link rel="stylesheet" href="./ui/pages.css">
   <link rel="stylesheet" href="./ui/theme.css">
@@ -21,7 +21,7 @@
   <div class="shell">
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-head">
-        <a href="#dashboard" class="brand"><img src="./assets/favicon.svg" alt="" width="40" height="40"><strong id="brand-name">Bya Service</strong></a>
+        <a href="#dashboard" class="brand"><img src="./assets/favicon.svg" alt="" width="36" height="36"><strong id="brand-name">Bya Service</strong></a>
         <button class="icon-button sidebar-close" id="close-menu" type="button" aria-label="Fermer le menu">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg>
         </button>
@@ -36,14 +36,14 @@
     <button class="nav-shade" id="nav-shade" type="button" aria-label="Fermer le menu" hidden></button>
     <div class="work-area">
       <header class="topbar">
-        <button class="icon-button menu-toggle" id="toggle-menu" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Ouvrir le menu">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-        </button>
-        <p class="top-context"><span id="top-shop">Bya Service</span><strong id="section-title">Accueil</strong></p>
-        <button class="search-button" type="button" data-action="search">
+        <!-- Repères attendus par le code des versions 3.0 à 3.2 le temps de leur mise à jour. À retirer dans une version 4. -->
+        <button id="toggle-menu" type="button" hidden></button><span id="top-shop" hidden></span>
+        <p class="top-context"><strong id="section-title">Accueil</strong></p>
+        <button class="search-button" type="button" data-action="search" aria-label="Rechercher un produit, un client, un ticket">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-          <span>Rechercher un produit, un client, un ticket</span><kbd>Ctrl K</kbd>
+          <span>Rechercher</span><kbd>Ctrl K</kbd>
         </button>
+        <div id="page-action"></div>
       </header>
       <main id="main" tabindex="-1"><div class="initial">Ouverture de la boutique…</div></main>
     </div>

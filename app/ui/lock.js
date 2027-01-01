@@ -1,6 +1,6 @@
 // Écran de verrouillage et réglages du code d’accès.
 import {DELAYS, createLock, lockInfo, recoverLock, removeLock, setLockDelay, unlock} from "../src/lock.js";
-import {button, commands, dialog, dialogForm, esc, field, hooks, icon, input, main, pick, showDialog, state, titlebar, toast} from "./core.js";
+import {button, commands, dialog, dialogForm, esc, field, hooks, icon, input, main, pick, setting, showDialog, state, toast} from "./core.js";
 
 const screen = document.createElement("dialog");
 screen.className = "lock";
@@ -10,7 +10,7 @@ document.body.append(screen);
 let locked = false, release = null, hiddenAt = 0;
 
 function draw(recovery = false) {
-  screen.innerHTML = '<form class="lock-box">' + icon("lock") + '<h1 id="lock-title">' + esc(state.data?.settings.shop || "Votre boutique") + '</h1>' +
+  screen.innerHTML = '<div class="lock-photo" aria-hidden="true"></div><form class="lock-box">' + icon("lock") + '<h1 id="lock-title">' + esc(state.data?.settings.shop || "Votre boutique") + '</h1>' +
     '<p>' + (recovery ? "Saisissez le code de secours noté à la création du code." : "Saisissez votre code pour ouvrir la boutique.") + '</p>' +
     (recovery ? '<input name="secret" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" required aria-label="Code de secours" placeholder="XXXXX-XXXXX">' :
       '<input name="secret" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="6" required aria-label="Code d’accès">') +
@@ -89,10 +89,10 @@ function editLock(current) {
 
 export function lockPanel() {
   const {enabled, delay} = state.lock;
-  return '<section class="panel" id="lock-panel">' + titlebar("Code d’accès", "Demande un code avant d’afficher la boutique sur cet appareil.") +
-    (enabled ? field("Demander le code", pick("lock-delay", DELAYS, delay, 'id="lock-delay"')) + '<div class="actions">' + button("Verrouiller", "lock-now", {style: "primary", icon: "lock"}) +
+  return setting("Code d’accès", "Demande un code avant d’afficher la boutique sur cet appareil.",
+    enabled ? field("Demander le code", pick("lock-delay", DELAYS, delay, 'id="lock-delay"')) + '<div class="actions">' + button("Verrouiller", "lock-now", {style: "primary", icon: "lock"}) +
         button("Changer le code", "lock-change") + button("Retirer le code", "lock-remove", {style: "subtle"}) + '</div>' :
-      '<div class="actions">' + button("Créer un code", "lock-create", {style: "primary", icon: "lock"}) + '</div>') + '</section>';
+      '<div class="actions">' + button("Créer un code", "lock-create", {style: "primary", icon: "lock"}) + '</div>', "lock-panel");
 }
 
 main.addEventListener("change", async event => {

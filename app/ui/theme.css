@@ -2,14 +2,15 @@
 @media screen {
   :root[data-theme=dark] {
     color-scheme: dark;
-    --canvas: #160e14; --surface: #21161e; --raised: #2e212a; --ink: #f7eef3; --ink-2: #d6c4ce; --muted: #b19da9;
-    --line: #35262f; --line-2: #4d3a45;
-    --brand: #a93f76; --brand-2: #bd5188; --brand-ink: #f2a9ca; --tint: #35202d;
+    --canvas: #150d13; --surface: #20151d; --raised: #281b24; --sunken: #35252f; --ink: #f7eef3; --ink-2: #d8c7d0; --muted: #b6a2ae;
+    --line: #35262f; --line-2: #4d3a45; --edge: #7d6674;
+    --brand: #a93f76; --brand-2: #bd5188; --brand-ink: #f2a9ca; --tint: #36202d;
     --deep: #2e1026; --deep-2: #4a1f3e;
     --good: #8bd8ab; --good-bg: #173426; --warn: #f3c776; --warn-bg: #3b2b12; --bad: #ff9fac; --bad-bg: #431c25;
     --bar: #6f4259; --bar-top: #e58cb6; --focus: #f08fbd; --float: 0 18px 50px #000a;
   }
   :root[data-theme=dark] :is(.art, .product-photo) { filter: brightness(.86); }
-  :root[data-theme=dark] .toast.error { background: #c0384f; }
+  :root[data-theme=dark] .segments :is(button[aria-pressed=true], input:checked + span) { background: #533c49; }
+  :root[data-theme=dark] .toast.error { background: #b8344b; }
   :root[data-theme=dark] .btn.danger:hover { color: #21161e; }
 }
