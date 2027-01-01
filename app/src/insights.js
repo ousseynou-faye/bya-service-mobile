@@ -64,7 +64,7 @@ const margin = r => r.gross_margin;
 // Tableau de bord : jour, comparaison avec la semaine précédente, mois en cours et objectif
 export function home(state, day = today()) {
   const current = report(state, day, day), previous = report(state, offset(day, -7), offset(day, -7));
-  const month = report(state, day.slice(0, 8) + "01", day);
+  const month = report(state, day.slice(0, 8) + "01", day), lastMonth = offset(day.slice(0, 8) + "01", -1);
   const recent = report(state, offset(day, -29), day);
   const goal = state.settings.goal || 0;
   const [year, index] = day.split("-").map(Number);
@@ -72,7 +72,7 @@ export function home(state, day = today()) {
   return {
     today: {revenue: current.revenue, collected: current.collected, margin: margin(current), count: current.sale_count, previous: previous.revenue},
     month: {revenue: month.revenue, margin: margin(month), result: month.result, expenses: month.expenses_total, count: month.sale_count,
-      goal, left: Math.max(0, goal - month.revenue), days_left: length - elapsed + 1},
+      before: report(state, lastMonth.slice(0, 8) + "01", lastMonth).revenue, goal, left: Math.max(0, goal - month.revenue), days_left: length - elapsed + 1},
     series: recent.series, top: recent.top, sales: recent.sales.slice(0, 6), session: state.sessions?.find(s => s.day === day) ?? null
   };
 }

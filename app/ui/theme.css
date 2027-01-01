@@ -7,6 +7,7 @@
     --brand: #a93f76; --brand-2: #bd5188; --brand-ink: #f2a9ca; --tint: #36202d;
     --deep: #2e1026; --deep-2: #4a1f3e;
     --good: #8bd8ab; --good-bg: #173426; --warn: #f3c776; --warn-bg: #3b2b12; --bad: #ff9fac; --bad-bg: #431c25;
+    --wall: #4a2536; --wall-2: #3a1c2b; --wall-ink: #fdf1f5; --wall-filter: brightness(.52) saturate(.9);
     --bar: #6f4259; --bar-top: #e58cb6; --focus: #f08fbd; --float: 0 18px 50px #000a;
   }
   :root[data-theme=dark] :is(.art, .product-photo) { filter: brightness(.86); }

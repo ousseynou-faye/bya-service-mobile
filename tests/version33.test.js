@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
+import {home} from "../app/src/insights.js";
+import {addOperation, blank, offset, saveProduct, today} from "../app/src/model.js";
 
 const app = path => readFile(new URL("../app/" + path, import.meta.url), "utf8");
 
@@ -33,4 +35,16 @@ test("tous les fichiers annoncés à la mémoire hors connexion existent", async
   const list = [...(await app("sw.js")).matchAll(/"((?:assets|ui|src)\/[^"]+)"/g)].map(m => m[1]);
   assert.ok(list.length > 20);
   for (const file of list) await readFile(new URL("../app/" + file, import.meta.url));
+});
+
+test("l’accueil rappelle les ventes du mois précédent, même au passage d’une année", () => {
+  const state = blank(), soap = saveProduct(state, {sku: "S1", name: "Savon", category: "Savons", price: 1500, threshold: 2});
+  const order = (kind, day, line) => addOperation(state, kind, {request_key: "accueil-mois-" + kind + day, day, method: "Espèces", lines: [{product_id: soap.id, ...line}]});
+  const now = today(), first = now.slice(0, 8) + "01", before = offset(first, -1), earlier = offset(before.slice(0, 8) + "01", -1);
+  order("purchase", earlier, {quantity: 20, unit: 800});
+  order("sale", earlier, {quantity: 1});
+  order("sale", before, {quantity: 3});
+  order("sale", now, {quantity: 2});
+  const {month} = home(state);
+  assert.deepEqual([month.revenue, month.before], [3000, 4500]);
 });
